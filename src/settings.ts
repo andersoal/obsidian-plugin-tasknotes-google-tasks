@@ -70,7 +70,6 @@ export interface PluginSettings {
 	records: Record<string, SyncRecord>;
 	/** Google task IDs the user unlinked; never re-imported. */
 	ignoredRemoteIds: string[];
-	lastSync: number;
 }
 
 export const DEFAULT_SETTINGS: PluginSettings = {
@@ -118,5 +117,4 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 
 	records: {},
 	ignoredRemoteIds: [],
-	lastSync: 0,
 };

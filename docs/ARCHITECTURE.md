@@ -97,7 +97,7 @@ On a pull, the repository only touches `contexts` if the task changed lists. `mo
 6. **Unlinked notes** with a mapped context: create the Google task, then write the ID into the note.
 7. **Unlinked remote tasks**: if we have a record, the note was deleted locally, so queue a remote deletion. Otherwise create a note in the tasks folder. Completed tasks are skipped unless "Include completed tasks when linking" is on.
 8. **Deletions.** Deletions are planned and applied after everything else, so a safety check can veto them as a batch: more than 5 deletions, and more than half of all linked tasks, aborts them with an error. Local deletions use `FileManager.trashFile`, which respects the user's trash preference.
-9. **Clean up** records for tasks gone from both sides, then set `lastSync`. `main.ts` saves settings afterwards.
+9. **Clean up** records for tasks gone from both sides, `main.ts` then records the sync time in this device's local storage (not `data.json`) and saves settings only if the run changed them.
 
 Each per-task step runs inside `guard()`, so one failing task is reported and doesn't abort the run.
 

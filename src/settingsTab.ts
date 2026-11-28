@@ -119,14 +119,14 @@ export class SettingsTab extends PluginSettingTab {
 			}));
 		new Setting(el)
 			.setName("Show last sync time in status bar")
-			.setDesc("Also available as the \"Toggle status bar sync time\" command.")
+			.setDesc("Shown only on a device that syncs automatically. Also available as the \"Toggle status bar sync time\" command.")
 			.addToggle((t) =>
 				t.setValue(this.s.showStatusBar).onChange(async (v) => {
 					await this.plugin.setStatusBarVisible(v);
 				}));
 		new Setting(el)
 			.setName("Sync now")
-			.setDesc(this.s.lastSync ? `Last sync: ${new Date(this.s.lastSync).toLocaleString()}` : "Never synced.")
+			.setDesc(this.plugin.lastSync ? `Last sync on this device: ${new Date(this.plugin.lastSync).toLocaleString()}` : "Never synced on this device.")
 			.addButton((b) => b.setButtonText("Sync").onClick(async () => {
 				await this.plugin.sync(true);
 				this.display();
@@ -343,7 +343,7 @@ export class SettingsTab extends PluginSettingTab {
 			.addButton((b) => b.setButtonText("Reset").setWarning().onClick(async () => {
 				this.s.records = {};
 				this.s.ignoredRemoteIds = [];
-				this.s.lastSync = 0;
+				this.plugin.setLastSync(0);
 				await this.save();
 				new Notice("Sync state reset.");
 				this.display();

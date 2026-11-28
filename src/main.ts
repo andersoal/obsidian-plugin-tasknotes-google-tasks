@@ -13,6 +13,8 @@ const INDEX_WAIT_MS = 10_000;
 const CHANGE_DEBOUNCE_MS = 3_000;
 /** How long to ignore change events for files the sync itself just wrote. */
 const OWN_WRITE_GRACE_MS = 5_000;
+/** Local-storage key for this device's last sync time. Kept out of data.json so a sync doesn't rewrite the synced settings file. */
+const LAST_SYNC_KEY = "tasknotes-google-tasks:lastSync";
 
 export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	settings!: PluginSettings;
@@ -26,6 +28,10 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	/** Path → time until which change events for it are our own writes. */
 	private ownWrites = new Map<string, number>();
 	private runningEngine: SyncEngine | null = null;
+	/** When this device last finished a sync (ms), or 0. Per device, never in data.json. */
+	lastSync = 0;
+	/** data.json as last loaded or saved, so a sync that changed nothing doesn't rewrite it. */
+	private savedJson = "";
 	/** This computer's hostname, or null on mobile. */
 	readonly hostname: string | null = readHostname();
 
@@ -102,11 +108,44 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 
 	async loadSettings() {
 		const data = (await this.loadData()) ?? {};
-		this.settings = { ...DEFAULT_SETTINGS, ...data, fallback: { ...DEFAULT_SETTINGS.fallback, ...(data.fallback ?? {}) } };
+		this.savedJson = JSON.stringify(data);
+		// Older versions kept lastSync in data.json. Drop it from the synced settings; it now lives per device.
+		const { lastSync: legacyLastSync, ...rest } = data;
+		this.settings = { ...DEFAULT_SETTINGS, ...rest, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) } };
+		const stored = Number(this.loadLocal(LAST_SYNC_KEY));
+		this.lastSync = stored > 0 ? stored : 0;
+		if (!this.lastSync && this.syncHere && Number(legacyLastSync) > 0) this.setLastSync(Number(legacyLastSync));
+	}
+
+	/** Record this device's last sync time in local storage. */
+	setLastSync(time: number) {
+		this.lastSync = time;
+		this.saveLocal(LAST_SYNC_KEY, time || null);
+	}
+
+	/** Vault-scoped localStorage; `App.loadLocalStorage` needs Obsidian 1.8.7, so fall back for older versions. */
+	private loadLocal(key: string): unknown {
+		const app = this.app as { loadLocalStorage?: (k: string) => unknown; appId?: string };
+		if (typeof app.loadLocalStorage === "function") return app.loadLocalStorage(key);
+		try { return JSON.parse(window.localStorage.getItem(`${app.appId ?? ""}-${key}`) ?? "null"); } catch { return null; }
+	}
+
+	private saveLocal(key: string, value: unknown) {
+		const app = this.app as { saveLocalStorage?: (k: string, v: unknown) => void; appId?: string };
+		if (typeof app.saveLocalStorage === "function") return app.saveLocalStorage(key, value);
+		const k = `${app.appId ?? ""}-${key}`;
+		if (value === null) window.localStorage.removeItem(k);
+		else window.localStorage.setItem(k, JSON.stringify(value));
 	}
 
 	async saveSettings() {
 		await this.saveData(this.settings);
+		this.savedJson = JSON.stringify(this.settings);
+	}
+
+	/** Save only if settings differ from what's in data.json. Every write wakes every device syncing the vault. */
+	async saveSettingsIfChanged() {
+		if (JSON.stringify(this.settings) !== this.savedJson) await this.saveSettings();
 	}
 
 	/** Restart the periodic sync timer from current settings. */
@@ -215,7 +254,8 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		this.runningEngine = engine;
 		try {
 			const s = await engine.run();
-			await this.saveSettings();
+			this.setLastSync(Date.now());
+			await this.saveSettingsIfChanged();
 			const changed = s.pushed + s.pulled + s.createdLocal + s.createdRemote + s.deletedLocal + s.deletedRemote;
 			if (s.errors.length) {
 				new Notice(`Google Tasks sync finished with ${s.errors.length} error(s). See the developer console.`, 10_000);
@@ -225,7 +265,8 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			}
 			return s;
 		} catch (e) {
-			console.error("[tasknotes-google-tasks]", e);
+			// Log text, not the Error object: log collectors such as Logstravaganza serialize an Error as "{}".
+			console.error(`[tasknotes-google-tasks] sync failed: ${errorMessage(e)}${e instanceof Error && e.stack ? `\n${e.stack}` : ""}`);
 			new Notice(`Google Tasks sync failed: ${errorMessage(e)}`, 10_000);
 			return null;
 		} finally {
@@ -248,10 +289,11 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		this.updateStatusBar();
 	}
 
+	/** Shown only on a device that syncs automatically; the sync time is this device's own. */
 	private updateStatusBar(text?: string) {
-		this.statusBar.toggle(this.settings.showStatusBar);
-		const last = this.settings.lastSync ? new Date(this.settings.lastSync).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "never";
-		this.statusBar.setText(`Google Tasks: ${text ?? (this.syncHere ? last : `syncs on ${this.settings.syncHost} (last ${last})`)}`);
+		this.statusBar.toggle(this.settings.showStatusBar && this.syncHere);
+		const last = this.lastSync ? new Date(this.lastSync).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "never";
+		this.statusBar.setText(`Google Tasks: ${text ?? last}`);
 	}
 }
 

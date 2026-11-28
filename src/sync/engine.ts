@@ -161,7 +161,6 @@ export class SyncEngine {
 			if ((!r || r.task.deleted) && !localById.has(id)) delete records[id];
 		}
 
-		this.settings.lastSync = Date.now();
 		return this.summary;
 	}
 
