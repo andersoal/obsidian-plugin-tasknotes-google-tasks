@@ -21,6 +21,7 @@ import {
 	subtasksOf,
 	statusFromGoogle,
 	SyncFields,
+	wikilinkTo,
 } from "./model";
 
 export interface SyncSummary {
@@ -282,7 +283,7 @@ export class SyncEngine {
 			const previousContext = pickMappedContext(local.contexts, mappedContexts);
 			// While held, Google still shows the task open; don't reopen the note.
 			const status = held ? local.status : rf.status;
-			const file = await this.repo.update(local, { ...rf, status, googleTaskId: id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext }, this.settings.syncBody);
+			const file = await this.repo.update(local, { ...rf, status, googleTaskId: id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext, parentLink: this.parentLink(r.task.parent) }, this.settings.syncBody);
 			this.recordLink(id, r.listId, file.path, rf);
 			this.summary.pulled++;
 			this.log(`← ${rf.title}`);
@@ -300,6 +301,13 @@ export class SyncEngine {
 			if (t) t.parent = undefined;
 			this.log(`  ↳ moved subtask "${t?.title ?? sid}" of "${parentTitle}" to the top level`);
 		}
+	}
+
+	/** Wikilink to a Google parent task's note, if that parent is linked locally and the setting is on. */
+	private parentLink(parentId: string | undefined): string | null {
+		if (!this.settings.linkSubtasksToParent) return null;
+		const path = parentId ? this.settings.records[parentId]?.path : undefined;
+		return path ? wikilinkTo(path) : null;
 	}
 
 	/** When the body isn't synced, keep Google's free text and only rewrite the status marker. */
@@ -321,7 +329,7 @@ export class SyncEngine {
 	private async createLocal(r: RemoteEntry) {
 		const rf = this.remoteFields(r);
 		const dateTarget = dateTargets(this.settings.dateMapping, false, false, rf.date);
-		const file = await this.repo.create({ ...rf, googleTaskId: r.task.id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext: null }, this.settings.syncBody);
+		const file = await this.repo.create({ ...rf, googleTaskId: r.task.id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext: null, parentLink: this.parentLink(r.task.parent) }, this.settings.syncBody);
 		this.recordLink(r.task.id, r.listId, file.path, rf);
 		this.summary.createdLocal++;
 		this.log(`+← ${rf.title}`);

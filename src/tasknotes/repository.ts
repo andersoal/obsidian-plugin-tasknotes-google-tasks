@@ -1,6 +1,6 @@
 import { App, normalizePath, TFile, TFolder } from "obsidian";
 import type { TaskNotesConfig } from "./config";
-import { DateProperty, moveContext, normaliseContext, normaliseDue, sanitiseFilename, SyncFields, taskFilename } from "../sync/model";
+import { DateProperty, moveContext, normaliseContext, normaliseDue, sanitiseFilename, SyncFields, taskFilename, withParentLink } from "../sync/model";
 
 /** A task note as seen by the sync engine. */
 export interface LocalTask {
@@ -29,6 +29,8 @@ export interface LocalWrite extends SyncFields {
 	completedAt?: string | null;
 	dateTarget: { set: DateProperty | null; clear: DateProperty[] };
 	previousContext: string | null;
+	/** Wikilink to this task's Google parent task's note, if known, so TaskNotes sees it as a subtask via `projects`. */
+	parentLink?: string | null;
 }
 
 const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
@@ -201,6 +203,7 @@ export class TaskNoteRepository {
 		}
 
 		fm[f.dateModified] = now;
+		if (w.parentLink) fm[f.projects] = withParentLink(asStringArray(fm[f.projects]), w.parentLink);
 		fm[this.idProperty] = w.googleTaskId;
 		fm[this.listIdProperty] = w.listId;
 	}
