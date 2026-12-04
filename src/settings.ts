@@ -1,5 +1,5 @@
 import type { TokenSet } from "./google/auth";
-import type { DateMapping, SyncRecord } from "./sync/model";
+import type { ConflictPolicy, DateMapping, SyncRecord } from "./sync/model";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
 export interface ListMapping {
@@ -62,6 +62,8 @@ export interface PluginSettings {
 	/** Which TaskNotes date maps to Google's date. */
 	dateMapping: DateMapping;
 	syncBody: boolean;
+	/** Which side wins when both changed since the last sync. */
+	conflictPolicy: ConflictPolicy;
 	propagateDeletions: boolean;
 	/** Link already-completed tasks that have never been synced (both directions). */
 	includeCompletedOnLink: boolean;
@@ -112,6 +114,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 
 	dateMapping: "due-or-scheduled",
 	syncBody: true,
+	conflictPolicy: "newest",
 	propagateDeletions: true,
 	includeCompletedOnLink: false,
 

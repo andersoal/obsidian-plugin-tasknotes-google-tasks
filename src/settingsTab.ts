@@ -246,6 +246,18 @@ export class SettingsTab extends PluginSettingTab {
 				await this.save();
 			}));
 		new Setting(el)
+			.setName("When both sides changed")
+			.setDesc("If a task was edited in Obsidian and in Google since the last sync, which version is kept. The other side's edits are overwritten.")
+			.addDropdown((d) => d
+				.addOption("newest", "Most recently modified side wins")
+				.addOption("obsidian", "Obsidian always wins")
+				.addOption("google", "Google always wins")
+				.setValue(this.s.conflictPolicy)
+				.onChange(async (v) => {
+					this.s.conflictPolicy = v as typeof this.s.conflictPolicy;
+					await this.save();
+				}));
+		new Setting(el)
 			.setName("Propagate deletions")
 			.setDesc("Deleting a synced task on one side deletes it on the other (notes go to Obsidian's trash). When off, the pair is simply unlinked.")
 			.addToggle((t) => t.setValue(this.s.propagateDeletions).onChange(async (v) => {

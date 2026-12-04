@@ -224,7 +224,7 @@ export class SyncEngine {
 		const lf = this.localFields(local, localCtx);
 		const rf = this.remoteFields(r);
 		const rec = this.settings.records[id];
-		const decision = resolve(lf, rf, rec?.fingerprint, local.modified, Date.parse(r.task.updated) || 0);
+		const decision = resolve(lf, rf, rec?.fingerprint, local.modified, Date.parse(r.task.updated) || 0, this.settings.conflictPolicy);
 
 		if (decision.kind === "push") {
 			let listId = r.listId;

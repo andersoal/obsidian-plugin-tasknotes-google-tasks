@@ -52,6 +52,16 @@ test("resolve uses modification time when both changed", () => {
 	assert.deepEqual(resolve(a, b, undefined, 100, 200), { kind: "pull" }, "no record counts as both changed");
 });
 
+test("resolve conflict policy only decides when both changed", () => {
+	const last = fingerprint(base);
+	const a = { ...base, title: "A" };
+	const b = { ...base, title: "B" };
+	assert.deepEqual(resolve(a, b, last, 100, 200, "obsidian"), { kind: "push" });
+	assert.deepEqual(resolve(a, b, last, 200, 100, "google"), { kind: "pull" });
+	assert.deepEqual(resolve(base, b, last, 200, 100, "obsidian"), { kind: "pull" }, "only Google changed");
+	assert.deepEqual(resolve(a, base, last, 100, 200, "google"), { kind: "push" }, "only Obsidian changed");
+});
+
 test("in-progress status round-trips through Google notes", () => {
 	const encoded = encodeGoogleNotes({ ...base, status: "in-progress" }, cfg);
 	assert.equal(encoded, "Oat\n\n[tasknotes: status=in-progress]");

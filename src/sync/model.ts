@@ -66,14 +66,17 @@ export function normaliseNotes(notes: string): string {
  *
  * - neither side changed since last sync → nothing
  * - only one side changed → copy that side over the other
- * - both changed → the side with the newer modification time wins
+ * - both changed → decided by `policy`: the newer modification time, or always one side
  */
+export type ConflictPolicy = "newest" | "obsidian" | "google";
+
 export function resolve(
 	local: SyncFields,
 	remote: SyncFields,
 	lastFingerprint: string | undefined,
 	localModified: number,
 	remoteModified: number,
+	policy: ConflictPolicy = "newest",
 ): Resolution {
 	const lf = fingerprint(local);
 	const rf = fingerprint(remote);
@@ -82,6 +85,8 @@ export function resolve(
 	const remoteChanged = rf !== lastFingerprint;
 	if (localChanged && !remoteChanged) return { kind: "push" };
 	if (remoteChanged && !localChanged) return { kind: "pull" };
+	if (policy === "obsidian") return { kind: "push" };
+	if (policy === "google") return { kind: "pull" };
 	return localModified >= remoteModified ? { kind: "push" } : { kind: "pull" };
 }
 
