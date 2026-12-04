@@ -259,6 +259,52 @@ export class SettingsTab extends PluginSettingTab {
 				this.s.includeCompletedOnLink = v;
 				await this.save();
 			}));
+		this.subtasksSection(el);
+	}
+
+	/** Each option marked "(Google's default)" is what Google itself does, and is the default here too. */
+	private subtasksSection(el: HTMLElement) {
+		new Setting(el).setName("Subtasks").setHeading();
+		new Setting(el)
+			.setName("Completing a parent that has open subtasks")
+			.setDesc("Google completes a parent's subtasks along with it, and won't reopen a subtask while its parent is completed. Applies when you complete the parent in Obsidian.")
+			.addDropdown((d) => d
+				.addOption("google", "Complete its subtasks too (Google's default)")
+				.addOption("unnest", "Move open subtasks to the top level first")
+				.addOption("hold", "Keep it open in Google until its subtasks are done")
+				.addOption("ask", "Ask me")
+				.setValue(this.s.parentCompleteAction)
+				.onChange(async (v) => {
+					this.s.parentCompleteAction = v as typeof this.s.parentCompleteAction;
+					await this.save();
+				}));
+		new Setting(el)
+			.setName("Deleting a parent that has subtasks")
+			.setDesc("Google deletes a parent's subtasks along with it, and their notes would then go to Obsidian's trash. Applies when you delete the parent's note with Propagate deletions on.")
+			.addDropdown((d) => d
+				.addOption("google", "Delete its subtasks too (Google's default)")
+				.addOption("unnest", "Move its subtasks to the top level first")
+				.addOption("ask", "Ask me")
+				.setValue(this.s.parentDeleteAction)
+				.onChange(async (v) => {
+					this.s.parentDeleteAction = v as typeof this.s.parentDeleteAction;
+					await this.save();
+				}));
+		new Setting(el)
+			.setName("Moving a parent to another list")
+			.setDesc("Google moves a parent's subtasks along with it, so their notes get the new list's context too. Applies when you change the parent's context in Obsidian.")
+			.addDropdown((d) => d
+				.addOption("google", "Its subtasks move with it (Google's default)")
+				.addOption("unnest", "Its subtasks move to the top level and stay")
+				.setValue(this.s.parentMoveAction)
+				.onChange(async (v) => {
+					this.s.parentMoveAction = v as typeof this.s.parentMoveAction;
+					await this.save();
+				}));
+		new Setting(el)
+			.setName("Pending subtask decisions")
+			.setDesc('With "Ask me", a completion or deletion waits until you answer. The question shows once; reopen any you dismissed here or with the "Pending subtask decisions" command.')
+			.addButton((b) => b.setButtonText("Show").onClick(() => this.plugin.openSubtaskDecisions()));
 	}
 
 	private taskNotesSection(el: HTMLElement) {

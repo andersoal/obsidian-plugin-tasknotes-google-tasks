@@ -15,8 +15,10 @@ import {
 	fingerprint,
 	isCompleted,
 	normaliseContext,
+	parentAction,
 	pickMappedContext,
 	resolve,
+	subtasksOf,
 	statusFromGoogle,
 	SyncFields,
 } from "./model";
@@ -47,6 +49,8 @@ export class SyncEngine {
 	private summary!: SyncSummary;
 	/** Google IDs linked during this run; absent from the remote snapshot, so cleanup must skip them. */
 	private linkedThisRun = new Set<string>();
+	/** Every task in the remote snapshot, to find a parent's subtasks. */
+	private remoteTasks: GoogleTask[] = [];
 
 	constructor(
 		private app: App,
@@ -89,6 +93,8 @@ export class SyncEngine {
 				remote.set(t.id, { task: t, listId: m.listId, context: listToContext.get(m.listId)! });
 			}
 		}
+
+		this.remoteTasks = [...remote.values()].map((e) => e.task);
 
 		// Local snapshot, de-duplicating copied notes that carry the same Google ID.
 		const locals = await this.repo.listTasks(this.settings.syncBody);
@@ -162,6 +168,13 @@ export class SyncEngine {
 			if ((!r || r.task.deleted) && !localById.has(id)) delete records[id];
 		}
 
+		// Drop questions that no longer apply: the task is gone, or its deleted note came back.
+		const pending = this.settings.pendingSubtaskDecisions;
+		for (const id of Object.keys(pending)) {
+			const r = remote.get(id);
+			if (!r || r.task.deleted || (pending[id].kind === "delete" && localById.has(id))) delete pending[id];
+		}
+
 		return this.summary;
 	}
 
@@ -221,9 +234,22 @@ export class SyncEngine {
 		const id = r.task.id;
 		// A note with no mapped context stays in its current list.
 		const localCtx = pickMappedContext(local.contexts, mappedContexts) ?? r.context;
-		const lf = this.localFields(local, localCtx);
+		let lf = this.localFields(local, localCtx);
 		const rf = this.remoteFields(r);
 		const rec = this.settings.records[id];
+		const pending = this.settings.pendingSubtaskDecisions;
+
+		// Completing a parent on Google also completes its open subtasks, and Google won't reopen them.
+		const completing = isCompleted(lf.status, this.cfg) && r.task.status !== "completed";
+		const openSubtasks = completing ? subtasksOf(this.remoteTasks, id, true) : [];
+		const completeAction = openSubtasks.length
+			? parentAction(this.settings.parentCompleteAction, pending, id, "complete", lf.title)
+			: null;
+		if (!completeAction && pending[id]?.kind === "complete") delete pending[id];
+		// Held: compare and push as if the note were still open, so only the completion waits.
+		const held = completeAction === "hold";
+		if (held) lf = { ...lf, status: rf.status };
+
 		const decision = resolve(lf, rf, rec?.fingerprint, local.modified, Date.parse(r.task.updated) || 0);
 
 		if (decision.kind === "push") {
@@ -231,7 +257,11 @@ export class SyncEngine {
 			let taskId = id;
 			const write = this.toGoogle(lf);
 			if (!this.settings.syncBody) write.notes = this.mergeMarkerOnly(r, lf);
+			if (completeAction === "unnest") await this.unnest(r.listId, openSubtasks, lf.title);
 			if (lf.context !== r.context) {
+				if (this.settings.parentMoveAction === "unnest") {
+					await this.unnest(r.listId, subtasksOf(this.remoteTasks, id, false), lf.title);
+				}
 				const target = contextToList.get(lf.context)!;
 				const moved = await this.api.moveTask(r.listId, id, target, write);
 				listId = target;
@@ -244,18 +274,31 @@ export class SyncEngine {
 			}
 			await this.repo.link(local.file, taskId, listId);
 			this.recordLink(taskId, listId, local.file.path, lf);
+			if (completeAction && !held) delete pending[id];
 			this.summary.pushed++;
-			this.log(`→ ${lf.title}`);
+			this.log(held ? `→ ${lf.title} (completion held back: open subtasks)` : `→ ${lf.title}`);
 		} else if (decision.kind === "pull") {
 			const dateTarget = dateTargets(this.settings.dateMapping, !!local.due, !!local.scheduled, rf.date);
 			const previousContext = pickMappedContext(local.contexts, mappedContexts);
-			const file = await this.repo.update(local, { ...rf, googleTaskId: id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext }, this.settings.syncBody);
+			// While held, Google still shows the task open; don't reopen the note.
+			const status = held ? local.status : rf.status;
+			const file = await this.repo.update(local, { ...rf, status, googleTaskId: id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext }, this.settings.syncBody);
 			this.recordLink(id, r.listId, file.path, rf);
 			this.summary.pulled++;
 			this.log(`← ${rf.title}`);
 		} else {
 			if (local.listId !== r.listId) await this.repo.link(local.file, id, r.listId);
 			this.recordLink(id, r.listId, local.file.path, lf);
+		}
+	}
+
+	/** Move subtasks to the top level of their list, so a change to their parent doesn't carry over to them. */
+	private async unnest(listId: string, subtaskIds: string[], parentTitle: string) {
+		for (const sid of subtaskIds) {
+			await this.api.moveToTopLevel(listId, sid);
+			const t = this.remoteTasks.find((x) => x.id === sid);
+			if (t) t.parent = undefined;
+			this.log(`  ↳ moved subtask "${t?.title ?? sid}" of "${parentTitle}" to the top level`);
 		}
 	}
 
@@ -310,6 +353,18 @@ export class SyncEngine {
 		for (const r of remoteDeletes) {
 			await this.guard(r.task.title ?? r.task.id, async () => {
 				if (this.settings.propagateDeletions) {
+					// Deleting a parent on Google deletes all its subtasks, completed ones included.
+					const subtasks = subtasksOf(this.remoteTasks, r.task.id, false);
+					if (subtasks.length) {
+						const title = r.task.title ?? r.task.id;
+						const action = parentAction(this.settings.parentDeleteAction, this.settings.pendingSubtaskDecisions, r.task.id, "delete", title);
+						if (action === "hold") {
+							this.log(`${title}: not deleted in Google yet, waiting for your answer about its subtasks.`);
+							return; // keeps the record, so it's retried next sync
+						}
+						if (action === "unnest") await this.unnest(r.listId, subtasks, title);
+						delete this.settings.pendingSubtaskDecisions[r.task.id];
+					}
 					await this.api.deleteTask(r.listId, r.task.id);
 					this.summary.deletedRemote++;
 					this.log(`✕→ ${r.task.title}`);

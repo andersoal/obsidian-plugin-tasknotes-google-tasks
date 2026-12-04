@@ -137,6 +137,16 @@ With **Propagate deletions** on (the default), deleting a synced task on one sid
 
 As a safety net, a sync refuses to delete more than half of your linked tasks at once (above 5). This protects you if the vault wasn't fully indexed, or if a list was emptied by accident.
 
+### Subtasks
+
+In Google Tasks, what happens to a parent also happens to its subtasks: completing a parent completes its subtasks (and Google won't reopen a subtask while its parent stays completed), deleting a parent deletes its subtasks, and moving a parent to another list moves its subtasks too. The **Subtasks** settings choose what the plugin does when you complete, delete or move a parent from Obsidian. Each defaults to Google's behaviour, marked "(Google's default)":
+
+- **Completing a parent that has open subtasks**: complete them too, move them to the top level first, keep the parent open in Google until they're done, or ask.
+- **Deleting a parent that has subtasks**: delete them too (their notes then go to the trash), move them to the top level first, or ask.
+- **Moving a parent to another list**: its subtasks move with it (their notes get the new context), or they move to the top level and stay.
+
+With **Ask me**, the completion or deletion waits, and a window asks once. Reopen any you dismissed with the **Pending subtask decisions** command. Your answer applies at the next sync. Completing or deleting a parent in Google itself is Google's own action, so the plugin just mirrors the result.
+
 ### Other options
 
 - **Google Tasks date**: which TaskNotes date maps to the task's date in Google (see below).
