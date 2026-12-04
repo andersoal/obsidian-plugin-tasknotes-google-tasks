@@ -119,6 +119,11 @@ export class TasksApi {
 		return this.call("POST", `/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}/move`);
 	}
 
+	/** Make a task a subtask of `parentId`, which must be a top-level task in the same list. */
+	async setParent(listId: string, taskId: string, parentId: string): Promise<GoogleTask> {
+		return this.call("POST", `/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}/move`, { parent: parentId });
+	}
+
 	/**
 	 * Move a task to another list. The task keeps its ID. Falls back to
 	 * insert + delete (new ID) if the server rejects cross-list moves.

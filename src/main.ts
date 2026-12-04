@@ -114,7 +114,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	async loadSettings() {
 		const data = (await this.loadData()) ?? {};
 		// Older versions kept lastSync, and sync state (records/ignoredRemoteIds), in data.json.
-		const { lastSync: legacyLastSync, records: legacyRecords, ignoredRemoteIds: legacyIgnored, ...rest } = data;
+		const { lastSync: legacyLastSync, records: legacyRecords, ignoredRemoteIds: legacyIgnored, linkSubtasksToParent: legacyLink, ...rest } = data;
+		// The earlier "Link subtasks to their parent" toggle: off carries over as "off", on as the default "fromGoogle".
+		if (legacyLink === false && rest.subtaskLinkMode === undefined) rest.subtaskLinkMode = "off";
 		let state = await this.syncStateStore.load();
 		const stateIsEmpty = Object.keys(state.records).length === 0 && state.ignoredRemoteIds.length === 0;
 		const migratingState = stateIsEmpty && (legacyRecords || legacyIgnored);

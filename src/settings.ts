@@ -1,5 +1,5 @@
 import type { TokenSet } from "./google/auth";
-import type { ConflictPolicy, DateMapping, ParentAction, PendingSubtaskDecision, SyncRecord } from "./sync/model";
+import type { ConflictPolicy, DateMapping, ParentAction, PendingSubtaskDecision, SubtaskLinkMode, SyncRecord } from "./sync/model";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
 export interface ListMapping {
@@ -63,8 +63,8 @@ export interface PluginSettings {
 	/** Which TaskNotes date maps to Google's date. */
 	dateMapping: DateMapping;
 	syncBody: boolean;
-	/** On pull/create, link a Google subtask's note to its parent's note via the projects property. One-way (Google → Obsidian only): never read back, never affects Google's own parent/child data either way. */
-	linkSubtasksToParent: boolean;
+	/** Mirror Google subtasks as projects links: off, Google → Obsidian (only adds links), or both ways (links also set the parent in Google). */
+	subtaskLinkMode: SubtaskLinkMode;
 	/** Which side wins when both changed since the last sync. */
 	conflictPolicy: ConflictPolicy;
 	propagateDeletions: boolean;
@@ -127,7 +127,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 
 	dateMapping: "due-or-scheduled",
 	syncBody: true,
-	linkSubtasksToParent: true,
+	subtaskLinkMode: "fromGoogle",
 	conflictPolicy: "newest",
 	propagateDeletions: true,
 	includeCompletedOnLink: false,

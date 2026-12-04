@@ -21,6 +21,8 @@ import {
 	subtasksOf,
 	statusFromGoogle,
 	SyncFields,
+	parentChange,
+	wantedParent,
 	wikilinkTo,
 } from "./model";
 
@@ -50,6 +52,8 @@ export class SyncEngine {
 	private summary!: SyncSummary;
 	/** Google IDs linked during this run; absent from the remote snapshot, so cleanup must skip them. */
 	private linkedThisRun = new Set<string>();
+	/** Google IDs whose note was written from Google this run; their projects links as read at the start are stale. */
+	private pulledThisRun = new Set<string>();
 	/** Every task in the remote snapshot, to find a parent's subtasks. */
 	private remoteTasks: GoogleTask[] = [];
 
@@ -73,6 +77,7 @@ export class SyncEngine {
 
 	async run(): Promise<SyncSummary> {
 		this.linkedThisRun = new Set();
+		this.pulledThisRun = new Set();
 		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, errors: [] };
 		this.cfg = resolveConfig(this.app, this.settings);
 		this.repo = new TaskNoteRepository(this.app, this.cfg, this.settings.idProperty, this.settings.listIdProperty);
@@ -138,6 +143,17 @@ export class SyncEngine {
 			await this.guard(local.file.path, () => this.reconcile(local, r, contextToList, mappedContexts));
 		}
 
+		// 1b. Parent links both ways, once every linked task's list is settled.
+		if (this.settings.subtaskLinkMode === "both") {
+			const idByPath = new Map(Object.values(records).map((rec) => [rec.path, rec.googleTaskId]));
+			for (const [id, local] of localById) {
+				if (!records[id] || this.pulledThisRun.has(id)) continue;
+				const task = this.remoteTasks.find((t) => t.id === id);
+				if (!task || task.deleted) continue;
+				await this.guard(local.file.path, () => this.syncParent(local, task, idByPath));
+			}
+		}
+
 		// 2. Unlinked local notes with a mapped context → create in Google
 		for (const local of unlinked) {
 			const ctx = pickMappedContext(local.contexts, mappedContexts);
@@ -180,7 +196,56 @@ export class SyncEngine {
 	}
 
 	private recordLink(id: string, listId: string, path: string, fields: SyncFields) {
-		this.settings.records[id] = { googleTaskId: id, listId, path, fingerprint: fingerprint(fields) };
+		// The tracked parent only means something while links sync both ways; otherwise drop it, so turning that on again starts from Google's nesting.
+		const parent = this.settings.subtaskLinkMode === "both" ? this.settings.records[id]?.parent : undefined;
+		this.settings.records[id] = { googleTaskId: id, listId, path, fingerprint: fingerprint(fields), ...(parent !== undefined ? { parent } : {}) };
+	}
+
+	/**
+	 * Mirror a task's parent between its note's projects links and Google.
+	 * The parent is the first projects link to a synced task in the same list
+	 * that Google allows as a parent. A change on one side flows to the other;
+	 * the first time a task is seen, Google's nesting is adopted.
+	 */
+	private async syncParent(local: LocalTask, task: GoogleTask, idByPath: Map<string, string>) {
+		const records = this.settings.records;
+		const rec = records[task.id];
+		const remoteParent = task.parent ?? null;
+		const hasSubtasks = subtasksOf(this.remoteTasks, task.id, false).length > 0;
+		const candidates: string[] = [];
+		for (const entry of local.projects) {
+			const path = this.repo.resolveLink(entry, local.file.path);
+			const pid = path ? idByPath.get(path) : undefined;
+			if (!pid || pid === task.id) continue;
+			const p = this.remoteTasks.find((t) => t.id === pid);
+			const skip = !p || p.deleted ? "it isn't in Google"
+				: hasSubtasks ? "this task has subtasks of its own, and Google allows one level"
+				: records[pid]?.listId !== rec.listId ? "it's in another list"
+				: p.parent ? "it's a subtask itself, and Google allows one level"
+				: p.status === "completed" && pid !== remoteParent ? "it's completed"
+				: null;
+			if (skip) this.log(`${local.title}: not nesting under "${p?.title ?? pid}" in Google, because ${skip}.`);
+			else candidates.push(pid);
+		}
+		const change = parentChange(wantedParent(candidates, remoteParent), remoteParent, rec.parent, this.settings.conflictPolicy);
+		if (change !== undefined) {
+			if (change) await this.api.setParent(rec.listId, task.id, change);
+			else await this.api.moveToTopLevel(rec.listId, task.id);
+			task.parent = change ?? undefined;
+			rec.parent = change;
+			this.log(change ? `→ ${local.title}: nested under "${this.remoteTasks.find((t) => t.id === change)?.title}"` : `→ ${local.title}: moved to the top level`);
+			return;
+		}
+		const firstSight = rec.parent === undefined;
+		const googleChanged = firstSight ? !!remoteParent && !candidates.includes(remoteParent) : remoteParent !== rec.parent;
+		if (googleChanged) {
+			// Mirror Google's nesting in the projects links: drop the old parent's link, add the new one's.
+			const add = remoteParent && records[remoteParent] ? wikilinkTo(records[remoteParent].path) : null;
+			const remove = !firstSight && rec.parent ? records[rec.parent]?.path ?? null : null;
+			if (add || remove) await this.repo.replaceParentLink(local.file, add, remove);
+			this.log(`← ${local.title}: parent link updated from Google`);
+		}
+		rec.parent = remoteParent;
 	}
 
 	private async guard(label: string, fn: () => Promise<void>) {
@@ -285,6 +350,7 @@ export class SyncEngine {
 			const status = held ? local.status : rf.status;
 			const file = await this.repo.update(local, { ...rf, status, googleTaskId: id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext, parentLink: this.parentLink(r.task.parent) }, this.settings.syncBody);
 			this.recordLink(id, r.listId, file.path, rf);
+			this.pulledThisRun.add(id);
 			this.summary.pulled++;
 			this.log(`← ${rf.title}`);
 		} else {
@@ -305,7 +371,7 @@ export class SyncEngine {
 
 	/** Wikilink to a Google parent task's note, if that parent is linked locally and the setting is on. */
 	private parentLink(parentId: string | undefined): string | null {
-		if (!this.settings.linkSubtasksToParent) return null;
+		if (this.settings.subtaskLinkMode === "off") return null;
 		const path = parentId ? this.settings.records[parentId]?.path : undefined;
 		return path ? wikilinkTo(path) : null;
 	}
