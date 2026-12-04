@@ -266,7 +266,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			const s = await engine.run();
 			this.setLastSync(Date.now());
 			await this.saveSettingsIfChanged();
-			const changed = s.pushed + s.pulled + s.createdLocal + s.createdRemote + s.deletedLocal + s.deletedRemote;
+			const changed = s.pushed + s.pulled + s.createdLocal + s.createdRemote + s.deletedLocal + s.deletedRemote + s.completedRemote;
 			if (s.errors.length) {
 				new Notice(`Google Tasks sync finished with ${s.errors.length} error(s). See the developer console.`, 10_000);
 				console.warn("[tasknotes-google-tasks] sync errors", s.errors);
@@ -315,6 +315,7 @@ function describe(s: SyncSummary): string {
 	if (s.pushed) parts.push(`${s.pushed} updated in Google`);
 	if (s.deletedLocal) parts.push(`${s.deletedLocal} removed locally`);
 	if (s.deletedRemote) parts.push(`${s.deletedRemote} removed from Google`);
+	if (s.completedRemote) parts.push(`${s.completedRemote} completed in Google (note deleted)`);
 	return `Google Tasks sync: ${parts.length ? parts.join(", ") : "everything up to date"}.`;
 }
 

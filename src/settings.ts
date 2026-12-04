@@ -63,6 +63,8 @@ export interface PluginSettings {
 	dateMapping: DateMapping;
 	syncBody: boolean;
 	propagateDeletions: boolean;
+	/** With propagateDeletions on, what deleting a synced note does to its Google task. */
+	remoteDeleteAction: "delete" | "complete";
 	/** Link already-completed tasks that have never been synced (both directions). */
 	includeCompletedOnLink: boolean;
 
@@ -113,6 +115,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	dateMapping: "due-or-scheduled",
 	syncBody: true,
 	propagateDeletions: true,
+	remoteDeleteAction: "delete",
 	includeCompletedOnLink: false,
 
 	records: {},

@@ -28,6 +28,8 @@ export interface SyncSummary {
 	createdRemote: number;
 	deletedLocal: number;
 	deletedRemote: number;
+	/** Google tasks completed (not deleted) because their note was deleted. */
+	completedRemote: number;
 	errors: string[];
 }
 
@@ -68,7 +70,7 @@ export class SyncEngine {
 
 	async run(): Promise<SyncSummary> {
 		this.linkedThisRun = new Set();
-		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, errors: [] };
+		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, completedRemote: 0, errors: [] };
 		this.cfg = resolveConfig(this.app, this.settings);
 		this.repo = new TaskNoteRepository(this.app, this.cfg, this.settings.idProperty, this.settings.listIdProperty);
 
@@ -309,7 +311,12 @@ export class SyncEngine {
 		}
 		for (const r of remoteDeletes) {
 			await this.guard(r.task.title ?? r.task.id, async () => {
-				if (this.settings.propagateDeletions) {
+				if (this.settings.propagateDeletions && this.settings.remoteDeleteAction === "complete") {
+					if (r.task.status !== "completed") await this.api.patchTask(r.listId, r.task.id, { status: "completed" });
+					this.settings.ignoredRemoteIds.push(r.task.id); // so it isn't re-imported as a completed task
+					this.summary.completedRemote++;
+					this.log(`✓→ ${r.task.title}`);
+				} else if (this.settings.propagateDeletions) {
 					await this.api.deleteTask(r.listId, r.task.id);
 					this.summary.deletedRemote++;
 					this.log(`✕→ ${r.task.title}`);

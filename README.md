@@ -135,6 +135,8 @@ For each linked pair, the plugin remembers what both sides looked like after the
 
 With **Propagate deletions** on (the default), deleting a synced task on one side deletes it on the other. Deleted notes go to Obsidian's trash, so you can recover them. With it off, the pair is just unlinked.
 
+**When a synced note is deleted in Obsidian** can instead mark the Google task completed, so it stays in Google's completed list rather than disappearing. That task is never re-imported.
+
 As a safety net, a sync refuses to delete more than half of your linked tasks at once (above 5). This protects you if the vault wasn't fully indexed, or if a list was emptied by accident.
 
 ### Other options
