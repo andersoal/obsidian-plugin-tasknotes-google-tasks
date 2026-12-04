@@ -4,6 +4,7 @@ import { TasksApi } from "./google/tasksApi";
 import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
 import { SettingsTab } from "./settingsTab";
 import { SyncEngine, SyncSummary } from "./sync/engine";
+import { SyncStateStore } from "./syncStateStore";
 import { resolveConfig } from "./tasknotes/config";
 import { TaskNoteRepository } from "./tasknotes/repository";
 import { errorMessage } from "./util";
@@ -18,6 +19,7 @@ const LAST_SYNC_KEY = "tasknotes-google-tasks:lastSync";
 
 export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	settings!: PluginSettings;
+	private syncStateStore!: SyncStateStore;
 	api!: TasksApi;
 	private syncing = false;
 	private intervalId: number | null = null;
@@ -30,12 +32,13 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	private runningEngine: SyncEngine | null = null;
 	/** When this device last finished a sync (ms), or 0. Per device, never in data.json. */
 	lastSync = 0;
-	/** data.json as last loaded or saved, so a sync that changed nothing doesn't rewrite it. */
+	/** Settings (config + sync state) as last loaded or saved, so a sync that changed nothing doesn't rewrite either file. */
 	private savedJson = "";
 	/** This computer's hostname, or null on mobile. */
 	readonly hostname: string | null = readHostname();
 
 	async onload() {
+		this.syncStateStore = new SyncStateStore(this.app.vault.adapter, this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`);
 		await this.loadSettings();
 		this.api = new TasksApi(() => this.getAccessToken());
 
@@ -108,10 +111,15 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 
 	async loadSettings() {
 		const data = (await this.loadData()) ?? {};
-		this.savedJson = JSON.stringify(data);
-		// Older versions kept lastSync in data.json. Drop it from the synced settings; it now lives per device.
-		const { lastSync: legacyLastSync, ...rest } = data;
-		this.settings = { ...DEFAULT_SETTINGS, ...rest, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) } };
+		// Older versions kept lastSync, and sync state (records/ignoredRemoteIds), in data.json.
+		const { lastSync: legacyLastSync, records: legacyRecords, ignoredRemoteIds: legacyIgnored, ...rest } = data;
+		let state = await this.syncStateStore.load();
+		const stateIsEmpty = Object.keys(state.records).length === 0 && state.ignoredRemoteIds.length === 0;
+		const migratingState = stateIsEmpty && (legacyRecords || legacyIgnored);
+		if (migratingState) state = { records: legacyRecords ?? {}, ignoredRemoteIds: legacyIgnored ?? [] };
+		this.settings = { ...DEFAULT_SETTINGS, ...rest, ...state, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) } };
+		this.savedJson = JSON.stringify(this.settings);
+		if (migratingState) await this.saveSettings(); // rewrites data.json without the now-migrated sync state
 		const stored = Number(this.loadLocal(LAST_SYNC_KEY));
 		this.lastSync = stored > 0 ? stored : 0;
 		if (!this.lastSync && this.syncHere && Number(legacyLastSync) > 0) this.setLastSync(Number(legacyLastSync));
@@ -139,11 +147,13 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	async saveSettings() {
-		await this.saveData(this.settings);
+		const { records, ignoredRemoteIds, ...config } = this.settings;
+		await this.saveData(config);
+		await this.syncStateStore.save({ records, ignoredRemoteIds });
 		this.savedJson = JSON.stringify(this.settings);
 	}
 
-	/** Save only if settings differ from what's in data.json. Every write wakes every device syncing the vault. */
+	/** Save only if settings differ from what's in data.json/sync-state.json. Every write wakes every device syncing the vault. */
 	async saveSettingsIfChanged() {
 		if (JSON.stringify(this.settings) !== this.savedJson) await this.saveSettings();
 	}
