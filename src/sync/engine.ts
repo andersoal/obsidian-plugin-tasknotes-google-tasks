@@ -15,6 +15,8 @@ import {
 	fingerprint,
 	isCompleted,
 	normaliseContext,
+	orderMoves,
+	targetOrder,
 	pickMappedContext,
 	resolve,
 	statusFromGoogle,
@@ -47,6 +49,8 @@ export class SyncEngine {
 	private summary!: SyncSummary;
 	/** Google IDs linked during this run; absent from the remote snapshot, so cleanup must skip them. */
 	private linkedThisRun = new Set<string>();
+	/** Google IDs deleted this run; stale in the remote snapshot, so ordering must skip them. */
+	private deletedThisRun = new Set<string>();
 
 	constructor(
 		private app: App,
@@ -68,6 +72,7 @@ export class SyncEngine {
 
 	async run(): Promise<SyncSummary> {
 		this.linkedThisRun = new Set();
+		this.deletedThisRun = new Set();
 		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, errors: [] };
 		this.cfg = resolveConfig(this.app, this.settings);
 		this.repo = new TaskNoteRepository(this.app, this.cfg, this.settings.idProperty, this.settings.listIdProperty);
@@ -154,6 +159,10 @@ export class SyncEngine {
 
 		await this.applyDeletes(localDeletes, remoteDeletes);
 
+		if (this.settings.orderByPriority) {
+			for (const listId of activeListIds) await this.guard(`ordering list ${listId}`, () => this.orderList(listId, remote, localById));
+		}
+
 		// Forget records for tasks gone from both sides.
 		for (const id of Object.keys(records)) {
 			const rec = records[id];
@@ -163,6 +172,40 @@ export class SyncEngine {
 		}
 
 		return this.summary;
+	}
+
+	/**
+	 * Sort a list in Google: top-level tasks, and each parent's subtasks, by
+	 * their note's priority weight, then date. Completed tasks are left where
+	 * Google shows them; tasks with no note stay at the bottom. Only tasks out
+	 * of place are moved. A move doesn't change a task's content or modified
+	 * time, so it never looks like an edit to the next sync.
+	 */
+	private async orderList(listId: string, remote: Map<string, RemoteEntry>, localById: Map<string, LocalTask>) {
+		const groups = new Map<string, GoogleTask[]>();
+		for (const e of remote.values()) {
+			const t = e.task;
+			// A task moved to another list this run is stale here; it's ordered next sync.
+			if (e.listId !== listId || t.deleted || t.hidden || t.status === "completed" || this.deletedThisRun.has(t.id)) continue;
+			if (this.settings.records[t.id] && this.settings.records[t.id].listId !== listId) continue;
+			const key = t.parent ?? "";
+			groups.set(key, [...(groups.get(key) ?? []), t]);
+		}
+		for (const [parent, siblings] of groups) {
+			siblings.sort((a, b) => (a.position ?? "").localeCompare(b.position ?? ""));
+			const current = siblings.map((t) => t.id);
+			const target = targetOrder(siblings.map((t) => {
+				const local = localById.get(t.id);
+				return {
+					id: t.id,
+					weight: local ? this.cfg.priorityWeights[local.priority] ?? this.cfg.priorityWeights[this.cfg.defaultPriority] ?? 0 : null,
+					date: local ? effectiveDate(local.due, local.scheduled, this.settings.dateMapping) : null,
+				};
+			}));
+			for (const m of orderMoves(current, target)) {
+				await this.api.reorderTask(listId, m.id, m.previous, parent || undefined);
+			}
+		}
 	}
 
 	private recordLink(id: string, listId: string, path: string, fields: SyncFields) {
@@ -311,6 +354,7 @@ export class SyncEngine {
 			await this.guard(r.task.title ?? r.task.id, async () => {
 				if (this.settings.propagateDeletions) {
 					await this.api.deleteTask(r.listId, r.task.id);
+					this.deletedThisRun.add(r.task.id);
 					this.summary.deletedRemote++;
 					this.log(`✕→ ${r.task.title}`);
 				} else {

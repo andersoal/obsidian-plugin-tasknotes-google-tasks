@@ -12,6 +12,7 @@ export interface LocalTask {
 	notes: string;
 	/** All contexts on the note, normalised (no "@"). */
 	contexts: string[];
+	priority: string;
 	googleTaskId: string | null;
 	listId: string | null;
 	/** Epoch ms of the last local modification. */
@@ -98,6 +99,7 @@ export class TaskNoteRepository {
 			scheduled: normaliseDue(fm[f.scheduled]),
 			notes,
 			contexts: asStringArray(fm[f.contexts]).map(normaliseContext),
+			priority: typeof fm[f.priority] === "string" && fm[f.priority] ? (fm[f.priority] as string) : this.cfg.defaultPriority,
 			googleTaskId: typeof fm[this.idProperty] === "string" ? (fm[this.idProperty] as string) : null,
 			listId: typeof fm[this.listIdProperty] === "string" ? (fm[this.listIdProperty] as string) : null,
 			modified: Math.max(file.stat.mtime, Number.isNaN(modifiedFm) ? 0 : modifiedFm),

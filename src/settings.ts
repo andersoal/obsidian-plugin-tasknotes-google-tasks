@@ -62,6 +62,8 @@ export interface PluginSettings {
 	/** Which TaskNotes date maps to Google's date. */
 	dateMapping: DateMapping;
 	syncBody: boolean;
+	/** Sort each Google list (and each parent's subtasks) by TaskNotes priority, then date. Obsidian owns the order. */
+	orderByPriority: boolean;
 	propagateDeletions: boolean;
 	/** Link already-completed tasks that have never been synced (both directions). */
 	includeCompletedOnLink: boolean;
@@ -112,6 +114,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 
 	dateMapping: "due-or-scheduled",
 	syncBody: true,
+	orderByPriority: false,
 	propagateDeletions: true,
 	includeCompletedOnLink: false,
 

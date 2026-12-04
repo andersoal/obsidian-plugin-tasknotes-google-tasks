@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+	orderMoves,
+	targetOrder,
 	dateTargets,
 	decodeGoogleNotes,
 	dueFromGoogle,
@@ -169,4 +171,37 @@ test("taskFilename follows TaskNotes' custom template", () => {
 	assert.equal(taskFilename(ctx, { ...custom("_{{title}}"), storeTitleInFilename: true }, now), "Buy milk");
 	assert.equal(taskFilename(ctx, { ...custom("_{{title}}"), format: "zettel" }, now), "Buy milk");
 	assert.equal(taskFilename(ctx, custom("  "), now), "Buy milk");
+});
+
+test("targetOrder: priority weight, then date (undated last), then current order; no-note tasks last", () => {
+	assert.deepEqual(targetOrder([
+		{ id: "g", weight: null, date: null },
+		{ id: "a", weight: 2, date: "2026-12-10" },
+		{ id: "b", weight: 3, date: null },
+		{ id: "c", weight: 2, date: "2026-12-05" },
+		{ id: "d", weight: 2, date: null },
+		{ id: "e", weight: 2, date: "2026-12-05" },
+	]), ["b", "c", "e", "a", "d", "g"]);
+});
+
+test("orderMoves reaches the target with the fewest moves", () => {
+	const apply = (current: string[], moves: { id: string; previous: string | null }[]) => {
+		let list = [...current];
+		for (const m of moves) {
+			list = list.filter((x) => x !== m.id);
+			list.splice(m.previous ? list.indexOf(m.previous) + 1 : 0, 0, m.id);
+		}
+		return list;
+	};
+	assert.deepEqual(orderMoves(["a", "b", "c"], ["a", "b", "c"]), [], "already in order");
+	assert.deepEqual(orderMoves(["a", "b", "c", "d"], ["b", "c", "d", "a"]), [{ id: "a", previous: "d" }], "one task to the bottom is one move");
+	for (const [cur, tgt] of [
+		[["a", "b", "c", "d", "e"], ["e", "d", "c", "b", "a"]],
+		[["c", "a", "e", "b", "d"], ["a", "b", "c", "d", "e"]],
+		[["b", "a"], ["a", "b"]],
+	]) {
+		const moves = orderMoves(cur, tgt);
+		assert.deepEqual(apply(cur, moves), tgt);
+	}
+	assert.equal(orderMoves(["c", "a", "e", "b", "d"], ["a", "b", "c", "d", "e"]).length, 2);
 });
