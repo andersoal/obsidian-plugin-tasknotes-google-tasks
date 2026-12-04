@@ -246,6 +246,13 @@ export class SettingsTab extends PluginSettingTab {
 				await this.save();
 			}));
 		new Setting(el)
+			.setName("Link subtasks to their parent")
+			.setDesc("When a Google subtask is pulled or created and its parent is already linked, add a wikilink to the parent's note in the Projects property, so TaskNotes shows it as a subtask. Only ever adds a link; never removes one.")
+			.addToggle((t) => t.setValue(this.s.linkSubtasksToParent).onChange(async (v) => {
+				this.s.linkSubtasksToParent = v;
+				await this.save();
+			}));
+		new Setting(el)
 			.setName("Propagate deletions")
 			.setDesc("Deleting a synced task on one side deletes it on the other (notes go to Obsidian's trash). When off, the pair is simply unlinked.")
 			.addToggle((t) => t.setValue(this.s.propagateDeletions).onChange(async (v) => {

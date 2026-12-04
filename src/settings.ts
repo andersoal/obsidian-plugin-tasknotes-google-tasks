@@ -63,6 +63,8 @@ export interface PluginSettings {
 	/** Which TaskNotes date maps to Google's date. */
 	dateMapping: DateMapping;
 	syncBody: boolean;
+	/** On pull/create, link a Google subtask's note to its parent's note via the projects property. */
+	linkSubtasksToParent: boolean;
 	propagateDeletions: boolean;
 	/** Link already-completed tasks that have never been synced (both directions). */
 	includeCompletedOnLink: boolean;
@@ -114,6 +116,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 
 	dateMapping: "due-or-scheduled",
 	syncBody: true,
+	linkSubtasksToParent: true,
 	propagateDeletions: true,
 	includeCompletedOnLink: false,
 

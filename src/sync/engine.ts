@@ -260,12 +260,14 @@ export class SyncEngine {
 		}
 	}
 
-	/** When the body isn't synced, keep Google's free text and only rewrite the status marker. */
+	/** Wikilink to a Google parent task's note, if that parent is linked locally and the setting is on. */
 	private parentLink(parentId: string | undefined): string | null {
+		if (!this.settings.linkSubtasksToParent) return null;
 		const path = parentId ? this.settings.records[parentId]?.path : undefined;
 		return path ? wikilinkTo(path) : null;
 	}
 
+	/** When the body isn't synced, keep Google's free text and only rewrite the status marker. */
 	private mergeMarkerOnly(r: RemoteEntry, lf: SyncFields): string {
 		const { notes } = decodeGoogleNotes(r.task.notes);
 		return encodeGoogleNotes({ ...lf, notes }, this.cfg);
