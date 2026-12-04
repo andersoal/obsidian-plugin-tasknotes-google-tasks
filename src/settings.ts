@@ -63,7 +63,7 @@ export interface PluginSettings {
 	/** Which TaskNotes date maps to Google's date. */
 	dateMapping: DateMapping;
 	syncBody: boolean;
-	/** On pull/create, link a Google subtask's note to its parent's note via the projects property. */
+	/** On pull/create, link a Google subtask's note to its parent's note via the projects property. One-way (Google → Obsidian only): never read back, never affects Google's own parent/child data either way. */
 	linkSubtasksToParent: boolean;
 	propagateDeletions: boolean;
 	/** Link already-completed tasks that have never been synced (both directions). */

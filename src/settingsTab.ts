@@ -247,7 +247,7 @@ export class SettingsTab extends PluginSettingTab {
 			}));
 		new Setting(el)
 			.setName("Link subtasks to their parent")
-			.setDesc("When a Google subtask is pulled or created and its parent is already linked, add a wikilink to the parent's note in the Projects property, so TaskNotes shows it as a subtask. Only ever adds a link; never removes one.")
+			.setDesc("One-way, Obsidian-only: when a Google subtask is pulled or created and its parent is already linked, add a wikilink to the parent's note in the Projects property, so TaskNotes shows it as a subtask. Only ever adds a link, never removes one, and never writes anything back to Google — a subtask you link locally before it has a Google task stays Obsidian-only; it syncs as its own independent task. Turning this off only stops new wikilinks from being added here: it has no effect on Google's own parent/child data, which this plugin never changes either way.")
 			.addToggle((t) => t.setValue(this.s.linkSubtasksToParent).onChange(async (v) => {
 				this.s.linkSubtasksToParent = v;
 				await this.save();
