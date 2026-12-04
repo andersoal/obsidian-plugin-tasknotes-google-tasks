@@ -1,6 +1,7 @@
 import { Notice, Platform, Plugin, TAbstractFile, TFile } from "obsidian";
 import { refresh, revoke, signIn } from "./google/auth";
 import { TasksApi } from "./google/tasksApi";
+import { DEFAULT_SECRETS, Secrets, SecretsStore } from "./secretsStore";
 import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
 import { SettingsTab } from "./settingsTab";
 import { SyncEngine, SyncSummary } from "./sync/engine";
@@ -18,6 +19,8 @@ const LAST_SYNC_KEY = "tasknotes-google-tasks:lastSync";
 
 export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	settings!: PluginSettings;
+	secrets: Secrets = DEFAULT_SECRETS;
+	private secretsStore!: SecretsStore;
 	api!: TasksApi;
 	private syncing = false;
 	private intervalId: number | null = null;
@@ -36,6 +39,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	readonly hostname: string | null = readHostname();
 
 	async onload() {
+		this.secretsStore = new SecretsStore(this.app.vault.adapter, this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`);
 		await this.loadSettings();
 		this.api = new TasksApi(() => this.getAccessToken());
 
@@ -61,7 +65,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 
 		this.app.workspace.onLayoutReady(async () => {
 			this.restartInterval();
-			if (this.syncHere && this.settings.syncOnStartup && this.settings.tokens) {
+			if (this.syncHere && this.settings.syncOnStartup && this.secrets.tokens) {
 				await this.waitForIndex();
 				void this.sync(false);
 			}
@@ -75,7 +79,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 
 	/** Queue a sync after a task note is created, edited, renamed or deleted. */
 	private onTaskChanged(file: TAbstractFile, oldPath?: string) {
-		if (!this.syncHere || !this.settings.syncOnChange || !this.settings.tokens) return;
+		if (!this.syncHere || !this.settings.syncOnChange || !this.secrets.tokens) return;
 		if (!(file instanceof TFile) || file.extension !== "md") return;
 		const now = Date.now();
 		if ((this.ownWrites.get(file.path) ?? 0) > now || (oldPath && (this.ownWrites.get(oldPath) ?? 0) > now)) return;
@@ -109,9 +113,15 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	async loadSettings() {
 		const data = (await this.loadData()) ?? {};
 		this.savedJson = JSON.stringify(data);
-		// Older versions kept lastSync in data.json. Drop it from the synced settings; it now lives per device.
-		const { lastSync: legacyLastSync, ...rest } = data;
+		// Older versions kept lastSync, and the OAuth client secret and tokens, in data.json.
+		const { lastSync: legacyLastSync, clientId: legacyClientId, clientSecret: legacyClientSecret, tokens: legacyTokens, ...rest } = data;
 		this.settings = { ...DEFAULT_SETTINGS, ...rest, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) } };
+		this.secrets = await this.secretsStore.load();
+		if (!this.secrets.clientId && !this.secrets.clientSecret && !this.secrets.tokens && (legacyClientId || legacyClientSecret || legacyTokens)) {
+			this.secrets = { clientId: legacyClientId ?? "", clientSecret: legacyClientSecret ?? "", tokens: legacyTokens ?? null };
+			await this.saveSecrets();
+			await this.saveSettings(); // rewrites data.json without the now-migrated secret fields
+		}
 		const stored = Number(this.loadLocal(LAST_SYNC_KEY));
 		this.lastSync = stored > 0 ? stored : 0;
 		if (!this.lastSync && this.syncHere && Number(legacyLastSync) > 0) this.setLastSync(Number(legacyLastSync));
@@ -141,6 +151,10 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	async saveSettings() {
 		await this.saveData(this.settings);
 		this.savedJson = JSON.stringify(this.settings);
+	}
+
+	async saveSecrets() {
+		await this.secretsStore.save(this.secrets);
 	}
 
 	/** Save only if settings differ from what's in data.json. Every write wakes every device syncing the vault. */
@@ -177,23 +191,23 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	async getAccessToken(): Promise<string> {
-		const t = this.settings.tokens;
+		const t = this.secrets.tokens;
 		if (!t) throw new Error("Not signed in to Google.");
 		if (Date.now() < t.expiresAt) return t.accessToken;
-		this.settings.tokens = await refresh(this.client(), t);
-		await this.saveSettings();
-		return this.settings.tokens.accessToken;
+		this.secrets.tokens = await refresh(this.client(), t);
+		await this.saveSecrets();
+		return this.secrets.tokens.accessToken;
 	}
 
 	private client() {
-		return { clientId: this.settings.clientId.trim(), clientSecret: this.settings.clientSecret.trim() };
+		return { clientId: this.secrets.clientId.trim(), clientSecret: this.secrets.clientSecret.trim() };
 	}
 
 	async signIn() {
 		try {
 			new Notice("Opening Google sign-in in your browser…");
-			this.settings.tokens = await signIn(this.client());
-			await this.saveSettings();
+			this.secrets.tokens = await signIn(this.client());
+			await this.saveSecrets();
 			new Notice("Signed in to Google Tasks.");
 			await this.refreshLists();
 		} catch (e) {
@@ -202,9 +216,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	async signOut() {
-		if (this.settings.tokens) await revoke(this.settings.tokens).catch(() => {});
-		this.settings.tokens = null;
-		await this.saveSettings();
+		if (this.secrets.tokens) await revoke(this.secrets.tokens).catch(() => {});
+		this.secrets.tokens = null;
+		await this.saveSecrets();
 	}
 
 	async refreshLists() {
@@ -243,7 +257,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			if (interactive) new Notice("A Google Tasks sync is already running.");
 			return null;
 		}
-		if (!this.settings.tokens) {
+		if (!this.secrets.tokens) {
 			if (interactive) new Notice("Sign in to Google in the TaskNotes Google Tasks settings first.");
 			return null;
 		}

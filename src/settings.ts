@@ -1,4 +1,3 @@
-import type { TokenSet } from "./google/auth";
 import type { DateMapping, SyncRecord } from "./sync/model";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
@@ -35,10 +34,6 @@ export interface TaskNotesFallback {
 }
 
 export interface PluginSettings {
-	clientId: string;
-	clientSecret: string;
-	tokens: TokenSet | null;
-
 	autoSync: boolean;
 	syncIntervalMinutes: number;
 	syncOnStartup: boolean;
@@ -73,10 +68,6 @@ export interface PluginSettings {
 }
 
 export const DEFAULT_SETTINGS: PluginSettings = {
-	clientId: "",
-	clientSecret: "",
-	tokens: null,
-
 	autoSync: true,
 	syncIntervalMinutes: 5,
 	syncOnStartup: true,
