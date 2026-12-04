@@ -15,6 +15,7 @@ import {
 	fingerprint,
 	isCompleted,
 	normaliseContext,
+	parseList,
 	pickMappedContext,
 	resolve,
 	statusFromGoogle,
@@ -207,7 +208,7 @@ export class SyncEngine {
 			status: done ? "completed" : "needsAction",
 			due: dueToGoogle(f.date),
 			completed: done ? undefined : null,
-			notes: encodeGoogleNotes(f, this.cfg),
+			notes: encodeGoogleNotes(f, this.cfg, parseList(this.settings.excludeHeadings)),
 		};
 		return w;
 	}

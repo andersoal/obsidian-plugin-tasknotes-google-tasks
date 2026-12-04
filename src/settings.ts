@@ -62,6 +62,8 @@ export interface PluginSettings {
 	/** Which TaskNotes date maps to Google's date. */
 	dateMapping: DateMapping;
 	syncBody: boolean;
+	/** Heading titles (comma-separated) whose sections are left out of the notes sent to Google, e.g. headings a daily-note plugin adds. */
+	excludeHeadings: string;
 	propagateDeletions: boolean;
 	/** Link already-completed tasks that have never been synced (both directions). */
 	includeCompletedOnLink: boolean;
@@ -112,6 +114,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 
 	dateMapping: "due-or-scheduled",
 	syncBody: true,
+	excludeHeadings: "",
 	propagateDeletions: true,
 	includeCompletedOnLink: false,
 

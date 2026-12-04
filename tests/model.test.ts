@@ -10,11 +10,14 @@ import {
 	fingerprint,
 	moveContext,
 	normaliseDue,
+	NotesTooLongError,
+	parseList,
 	pickMappedContext,
 	resolve,
 	sanitiseFilename,
 	statusFromGoogle,
 	StatusConfig,
+	stripHeadingSections,
 	taskFilename,
 	FilenameConfig,
 	FilenameContext,
@@ -74,11 +77,34 @@ test("Google status mapping", () => {
 	assert.equal(statusFromGoogle("needsAction", "done", cfg), "open", "reopening in Google overrides a done marker");
 });
 
-test("notes are truncated to Google's limit", () => {
+test("notes over Google's limit are refused, not truncated", () => {
 	const long = "x".repeat(GOOGLE_NOTES_LIMIT + 100);
-	const encoded = encodeGoogleNotes({ ...base, notes: long, status: "in-progress" }, cfg);
-	assert.ok(encoded.length <= GOOGLE_NOTES_LIMIT);
-	assert.equal(decodeGoogleNotes(encoded).status, "in-progress");
+	assert.throws(() => encodeGoogleNotes({ ...base, notes: long }, cfg), NotesTooLongError);
+	try {
+		encodeGoogleNotes({ ...base, title: "Buy milk", notes: long }, cfg);
+		assert.fail("expected throw");
+	} catch (e) {
+		assert.match((e as Error).message, /Buy milk/);
+		assert.match((e as Error).message, new RegExp(String(long.length)));
+	}
+});
+
+test("excluded heading sections are stripped before checking the limit", () => {
+	const notes = `Keep this.\n\n## Daybook\n${"x".repeat(GOOGLE_NOTES_LIMIT)}\n\n## Keep\nAlso kept.`;
+	assert.equal(encodeGoogleNotes({ ...base, notes }, cfg, ["Daybook"]), "Keep this.\n\n## Keep\nAlso kept.");
+	assert.throws(() => encodeGoogleNotes({ ...base, notes }, cfg), NotesTooLongError, "not stripped without the setting");
+});
+
+test("stripHeadingSections removes a heading through the next same-or-shallower one", () => {
+	const body = "Intro\n\n## Plan\nStep 1\nStep 2\n\n## Notes\nKeep this\n\n### Sub\nDeeper";
+	assert.equal(stripHeadingSections(body, ["Plan"]), "Intro\n\n## Notes\nKeep this\n\n### Sub\nDeeper");
+	assert.equal(stripHeadingSections(body, []), body, "no headings configured: unchanged");
+	assert.equal(stripHeadingSections(body, ["plan"]), stripHeadingSections(body, ["Plan"]), "case-insensitive");
+});
+
+test("parseList splits and trims a comma-separated setting", () => {
+	assert.deepEqual(parseList("Plan, Daybook ,, "), ["Plan", "Daybook"]);
+	assert.deepEqual(parseList(""), []);
 });
 
 test("due dates", () => {
