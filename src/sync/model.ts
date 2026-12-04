@@ -244,6 +244,20 @@ export function moveContext(existing: string[], previous: string | null, next: s
 	return out;
 }
 
+// ---- Parent/subtask links ---------------------------------------------------
+
+/** Wikilink to the note at this vault path, by basename (Obsidian resolves links by name). */
+export function wikilinkTo(path: string): string {
+	const base = path.split("/").pop() ?? path;
+	return `[[${base.replace(/\.md$/, "")}]]`;
+}
+
+/** `existing` with `link` appended if it's new; unchanged if `link` is null or already present. */
+export function withParentLink(existing: string[], link: string | null): string[] {
+	if (!link || existing.includes(link)) return existing;
+	return [...existing, link];
+}
+
 // ---- Filenames -------------------------------------------------------------
 
 export function sanitiseFilename(title: string): string {

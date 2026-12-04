@@ -310,6 +310,7 @@ export class SettingsTab extends PluginSettingTab {
 		field("dueField", "Due property");
 		field("scheduledField", "Scheduled property");
 		field("contextsField", "Contexts property");
+		field("projectsField", "Projects property", "Where a subtask's parent task gets linked, so TaskNotes recognises it as a subtask.");
 		field("priorityField", "Priority property");
 		field("completedDateField", "Completed date property");
 		field("dateCreatedField", "Date created property");

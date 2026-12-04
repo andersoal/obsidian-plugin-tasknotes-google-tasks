@@ -21,6 +21,7 @@ export interface TaskNotesFallback {
 	dueField: string;
 	scheduledField: string;
 	contextsField: string;
+	projectsField: string;
 	completedDateField: string;
 	dateModifiedField: string;
 	dateCreatedField: string;
@@ -95,6 +96,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 		dueField: "due",
 		scheduledField: "scheduled",
 		contextsField: "contexts",
+		projectsField: "projects",
 		completedDateField: "completedDate",
 		dateModifiedField: "dateModified",
 		dateCreatedField: "dateCreated",
