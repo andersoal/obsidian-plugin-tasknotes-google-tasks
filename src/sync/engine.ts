@@ -13,7 +13,6 @@ import {
 	effectiveDate,
 	encodeGoogleNotes,
 	fingerprint,
-	childrenOfParent,
 	isCompleted,
 	normaliseContext,
 	pickMappedContext,
@@ -130,7 +129,7 @@ export class SyncEngine {
 				}
 				continue;
 			}
-			await this.guard(local.file.path, () => this.reconcile(local, r, contextToList, mappedContexts, remote));
+			await this.guard(local.file.path, () => this.reconcile(local, r, contextToList, mappedContexts));
 		}
 
 		// 2. Unlinked local notes with a mapped context → create in Google
@@ -219,7 +218,6 @@ export class SyncEngine {
 		r: RemoteEntry,
 		contextToList: Map<string, string>,
 		mappedContexts: Set<string>,
-		remote: Map<string, RemoteEntry>,
 	) {
 		const id = r.task.id;
 		// A note with no mapped context stays in its current list.
@@ -241,9 +239,8 @@ export class SyncEngine {
 				taskId = moved.id;
 				if (recreated) {
 					this.log(
-						`${lf.title}: Google could not move this task directly (it likely has subtasks), so it was recreated in the new list under a new ID. Gmail links did not carry over.`,
+						`${lf.title}: Google refused to move this task directly (for example, a recurring task), so it was recreated in the new list under a new ID. Gmail links did not carry over.`,
 					);
-					await this.reparentOrphanedChildren(r.listId, id, target, taskId, remote, lf.title);
 				}
 			}
 			await this.api.patchTask(listId, taskId, write);
@@ -265,41 +262,6 @@ export class SyncEngine {
 		} else {
 			if (local.listId !== r.listId) await this.repo.link(local.file, id, r.listId);
 			this.recordLink(id, r.listId, local.file.path, lf);
-		}
-	}
-
-	/**
-	 * After `moveTask` recreated a task under a new ID (see its docstring),
-	 * its direct subtasks still have `parent` set to the old, now-deleted
-	 * ID. Move each into the new list and reparent it there — two calls per
-	 * child, because Google ignores `parent` on a cross-list move (`setParent`
-	 * applies it in a following same-list move). Best-effort and one level
-	 * deep only, matching this plugin's existing "subtasks import as ordinary
-	 * tasks" scope: a failure on one child is logged as a normal sync error
-	 * and doesn't block the others or the parent's own push.
-	 */
-	private async reparentOrphanedChildren(
-		oldListId: string,
-		oldParentId: string,
-		newListId: string,
-		newParentId: string,
-		remote: Map<string, RemoteEntry>,
-		parentTitle: string,
-	) {
-		const siblings = [...remote.values()].filter((e) => e.listId === oldListId).map((e) => e.task);
-		for (const childId of childrenOfParent(siblings, oldParentId)) {
-			const child = remote.get(childId)!.task;
-			await this.guard(`${parentTitle} (subtask "${child.title ?? childId}")`, async () => {
-				const { task: movedChild } = await this.api.moveTask(oldListId, childId, newListId, {
-					title: child.title,
-					notes: child.notes,
-					status: child.status,
-					due: child.due ?? null,
-					completed: child.completed ?? null,
-				});
-				await this.api.setParent(newListId, movedChild.id, newParentId);
-				this.log(`  ↳ reattached subtask "${child.title ?? childId}" under its moved parent`);
-			});
 		}
 	}
 

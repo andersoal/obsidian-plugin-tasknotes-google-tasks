@@ -117,31 +117,15 @@ export class TasksApi {
 	}
 
 	/**
-	 * Reparent a task under a new parent within the same list. Per Google's
-	 * docs, `tasks.move`'s `parent` query param is honoured only for a
-	 * same-list move (it's ignored when `destinationTasklist` is also set),
-	 * so this is the move to call after a cross-list move has already placed
-	 * the task in its new list.
-	 */
-	async setParent(listId: string, taskId: string, parentId: string): Promise<GoogleTask> {
-		return this.call<GoogleTask>(
-			"POST",
-			`/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}/move`,
-			{ parent: parentId },
-		);
-	}
-
-	/**
 	 * Move a task to another list. The task keeps its ID, and Google keeps
-	 * everything about it — including fields this plugin doesn't track, such
-	 * as `links` or a parent/child relationship.
+	 * everything about it, including fields this plugin doesn't track such
+	 * as `links`. A parent's subtasks move with it.
 	 *
-	 * Google rejects some cross-list moves (notably a parent task that still
-	 * has subtasks) with a 4xx. When that happens this falls back to
+	 * Google rejects some cross-list moves (per its docs, recurring tasks)
+	 * with a 4xx. Those can't have subtasks. When that happens this falls back to
 	 * insert + delete: a new task, built only from `current`, replaces the
 	 * old one under a new ID. That fallback is lossy — `recreated` tells the
-	 * caller so it can warn that `links` and any parent/child relationship
-	 * did not survive.
+	 * caller so it can warn that `links` did not survive.
 	 */
 	async moveTask(
 		fromListId: string,

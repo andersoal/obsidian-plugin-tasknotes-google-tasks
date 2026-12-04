@@ -62,11 +62,6 @@ export function taskLinks(links: { description?: string; link?: string; type?: s
 	return (links ?? []).map((l) => l.link).filter((l): l is string => !!l);
 }
 
-/** IDs of the direct subtasks of `parentId` among `tasks` (e.g. the rest of its list) — the ones orphaned if `parentId` is recreated under a new ID. */
-export function childrenOfParent(tasks: { id: string; parent?: string }[], parentId: string): string[] {
-	return tasks.filter((t) => t.parent === parentId).map((t) => t.id);
-}
-
 export function normaliseNotes(notes: string): string {
 	return notes.replace(/\r\n/g, "\n").trim();
 }

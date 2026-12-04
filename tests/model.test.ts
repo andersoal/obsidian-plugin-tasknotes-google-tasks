@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-	childrenOfParent,
 	dateTargets,
 	decodeGoogleNotes,
 	dueFromGoogle,
@@ -105,18 +104,6 @@ test("taskLinks keeps every link that has a URL, in order", () => {
 		taskLinks([{ description: "no url" }, { link: "https://mail.google.com/x" }, { link: "https://docs.google.com/y" }]),
 		["https://mail.google.com/x", "https://docs.google.com/y"],
 	);
-});
-
-test("childrenOfParent finds only direct subtasks of the given parent", () => {
-	const tasks = [
-		{ id: "a", parent: undefined },
-		{ id: "b", parent: "a" },
-		{ id: "c", parent: "a" },
-		{ id: "d", parent: "b" },
-		{ id: "e", parent: "other" },
-	];
-	assert.deepEqual(childrenOfParent(tasks, "a"), ["b", "c"]);
-	assert.deepEqual(childrenOfParent(tasks, "d"), []);
 });
 
 test("filenames", () => {
