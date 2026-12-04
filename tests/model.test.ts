@@ -18,6 +18,9 @@ import {
 	statusFromGoogle,
 	StatusConfig,
 	stripHeadingSections,
+	extractSection,
+	replaceSection,
+	mergeExcluded,
 	taskFilename,
 	FilenameConfig,
 	FilenameContext,
@@ -100,6 +103,32 @@ test("stripHeadingSections removes a heading through the next same-or-shallower 
 	assert.equal(stripHeadingSections(body, ["Plan"]), "Intro\n\n## Notes\nKeep this\n\n### Sub\nDeeper");
 	assert.equal(stripHeadingSections(body, []), body, "no headings configured: unchanged");
 	assert.equal(stripHeadingSections(body, ["plan"]), stripHeadingSections(body, ["Plan"]), "case-insensitive");
+});
+
+test("extractSection returns only the first matching section's content", () => {
+	const body = "Intro\n\n## Task Description\nLine 1\nLine 2\n\n## Daybook\nPrivate stuff\n\n## Task Description\nSecond (ignored)";
+	assert.equal(extractSection(body, "Task Description"), "Line 1\nLine 2");
+	assert.equal(extractSection(body, "Missing"), "", "heading not present yet");
+	assert.equal(extractSection(body, ""), body, "no heading configured: whole body");
+});
+
+test("replaceSection rewrites only the named section, leaving the rest untouched", () => {
+	const body = "## Task Description\nOld\n\n## Daybook\nPrivate stuff";
+	assert.equal(replaceSection(body, "Task Description", "New"), "## Task Description\nNew\n## Daybook\nPrivate stuff");
+	assert.equal(replaceSection("Some local notes", "Task Description", "New"),
+		"Some local notes\n\n## Task Description\nNew", "adds the heading when it's missing");
+	assert.equal(replaceSection("", "Task Description", "New"), "## Task Description\nNew", "empty note: just the section");
+});
+
+test("mergeExcluded keeps excluded sections verbatim and replaces the rest in one place", () => {
+	const body = "Old free text\nmore of it\n\n## Daybook\nPrivate stuff\n\n## Keep too\nAlso excluded";
+	assert.equal(
+		mergeExcluded(body, ["Daybook", "Keep too"], "New free text"),
+		"New free text\n## Daybook\nPrivate stuff\n\n## Keep too\nAlso excluded",
+	);
+	assert.equal(mergeExcluded("whatever", [], "New"), "New", "no headings configured: synced content wins outright");
+	assert.equal(mergeExcluded("## Daybook\nOnly a private section", ["Daybook"], "New"),
+		"## Daybook\nOnly a private section\nNew", "nothing non-excluded to replace: content is appended");
 });
 
 test("parseList splits and trims a comma-separated setting", () => {

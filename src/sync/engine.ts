@@ -71,7 +71,14 @@ export class SyncEngine {
 		this.linkedThisRun = new Set();
 		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, errors: [] };
 		this.cfg = resolveConfig(this.app, this.settings);
-		this.repo = new TaskNoteRepository(this.app, this.cfg, this.settings.idProperty, this.settings.listIdProperty);
+		this.repo = new TaskNoteRepository(
+			this.app,
+			this.cfg,
+			this.settings.idProperty,
+			this.settings.listIdProperty,
+			parseList(this.settings.excludeHeadings),
+			this.settings.sectionHeading,
+		);
 
 		await this.refreshLists();
 		const active = activeMappings(this.settings.listMappings);
@@ -208,7 +215,9 @@ export class SyncEngine {
 			status: done ? "completed" : "needsAction",
 			due: dueToGoogle(f.date),
 			completed: done ? undefined : null,
-			notes: encodeGoogleNotes(f, this.cfg, parseList(this.settings.excludeHeadings)),
+			// local.notes already went through repo's own section/exclude selection; stripping again here
+			// is a harmless no-op for exclude mode, and skipped for section mode so it can't double-extract.
+			notes: encodeGoogleNotes(f, this.cfg, this.settings.sectionHeading ? [] : parseList(this.settings.excludeHeadings)),
 		};
 		return w;
 	}

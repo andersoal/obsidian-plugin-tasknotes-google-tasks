@@ -140,6 +140,91 @@ export function stripHeadingSections(body: string, headings: string[]): string {
 	return out.join("\n").trim();
 }
 
+/** Line index and heading level of the first heading in `lines` matching `title` (case-insensitive), or null. */
+function findHeading(lines: string[], title: string): { line: number; level: number } | null {
+	const want = title.trim().toLowerCase();
+	for (let i = 0; i < lines.length; i++) {
+		const m = /^(#{1,6})\s+(.*)$/.exec(lines[i]);
+		if (m && m[2].trim().toLowerCase() === want) return { line: i, level: m[1].length };
+	}
+	return null;
+}
+
+/** End line (exclusive) of a section: the next heading of the same or shallower level, or the end of `lines`. */
+function sectionEnd(lines: string[], headingLine: number, level: number): number {
+	for (let i = headingLine + 1; i < lines.length; i++) {
+		const m = /^(#{1,6})\s+/.exec(lines[i]);
+		if (m && m[1].length <= level) return i;
+	}
+	return lines.length;
+}
+
+/**
+ * Content of the first section headed `heading` in `body` (first match only,
+ * like Helm's own "## Plan"/"## Daybook" lookup), or "" if that heading isn't
+ * present yet. `heading` may be any level; an empty `heading` means "no
+ * section configured", so the whole body is returned.
+ */
+export function extractSection(body: string, heading: string): string {
+	if (!heading.trim()) return body;
+	const lines = body.split("\n");
+	const h = findHeading(lines, heading);
+	return h ? lines.slice(h.line + 1, sectionEnd(lines, h.line, h.level)).join("\n").trim() : "";
+}
+
+/**
+ * `body` with the first section headed `heading` replaced by `content` (the
+ * heading is added, as a level-2 heading, if the note doesn't have it yet).
+ * Everything else in `body` is left exactly as it was.
+ */
+export function replaceSection(body: string, heading: string, content: string): string {
+	if (!heading.trim()) return content;
+	const lines = body.split("\n");
+	const h = findHeading(lines, heading);
+	if (!h) {
+		const block = [`## ${heading.trim()}`, ...(content ? [content] : [])];
+		return (body.trim() ? [body.trim(), "", ...block] : block).join("\n").trim();
+	}
+	const end = sectionEnd(lines, h.line, h.level);
+	return [...lines.slice(0, h.line + 1), ...(content ? [content] : []), ...lines.slice(end)].join("\n").trim();
+}
+
+/**
+ * `body` with every section headed by one of `headings` kept exactly as it
+ * was, and everything else collapsed into one `newSynced` block where the
+ * non-excluded content used to be. Used to pull in Google's notes without
+ * wiping out an excluded section (e.g. a planner plugin's "## Daybook").
+ */
+export function mergeExcluded(body: string, headings: string[], newSynced: string): string {
+	const wanted = new Set(headings.map((h) => h.toLowerCase()));
+	if (!wanted.size) return newSynced;
+	const out: string[] = [];
+	let skipLevel: number | null = null;
+	let inserted = false;
+	for (const line of body.split("\n")) {
+		const m = /^(#{1,6})\s+(.*)$/.exec(line);
+		if (m) {
+			const level = m[1].length;
+			if (skipLevel !== null && level <= skipLevel) skipLevel = null;
+			if (skipLevel === null && wanted.has(m[2].trim().toLowerCase())) {
+				skipLevel = level;
+				out.push(line);
+				continue;
+			}
+		}
+		if (skipLevel !== null) {
+			out.push(line);
+			continue;
+		}
+		if (!inserted) {
+			inserted = true;
+			if (newSynced) out.push(newSynced);
+		}
+	}
+	if (!inserted && newSynced) out.push(newSynced);
+	return out.join("\n").trim();
+}
+
 /**
  * Build the Google notes field: the free-text notes (after stripping any
  * excluded heading sections), then (for non-default statuses that Google

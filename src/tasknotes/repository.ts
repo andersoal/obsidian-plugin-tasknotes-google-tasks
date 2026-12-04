@@ -1,6 +1,18 @@
 import { App, normalizePath, TFile, TFolder } from "obsidian";
 import type { TaskNotesConfig } from "./config";
-import { DateProperty, moveContext, normaliseContext, normaliseDue, sanitiseFilename, SyncFields, taskFilename } from "../sync/model";
+import {
+	DateProperty,
+	extractSection,
+	mergeExcluded,
+	moveContext,
+	normaliseContext,
+	normaliseDue,
+	replaceSection,
+	sanitiseFilename,
+	stripHeadingSections,
+	SyncFields,
+	taskFilename,
+} from "../sync/model";
 
 /** A task note as seen by the sync engine. */
 export interface LocalTask {
@@ -58,7 +70,23 @@ export class TaskNoteRepository {
 		private cfg: TaskNotesConfig,
 		private idProperty: string,
 		private listIdProperty: string,
+		/** Heading titles whose sections are left out of what's sent to Google. Ignored when `sectionHeading` is set. */
+		private excludeHeadings: string[] = [],
+		/** If set, only this section (first match) is synced; the rest of the note stays local-only. */
+		private sectionHeading: string = "",
 	) {}
+
+	/** The part of a note's body that is sent to / compared against Google. */
+	private syncedPortion(body: string): string {
+		return this.sectionHeading ? extractSection(body, this.sectionHeading) : stripHeadingSections(body, this.excludeHeadings);
+	}
+
+	/** `fullBody` with its synced portion replaced by `newSynced`, leaving any excluded/local-only section untouched. */
+	private mergeBody(fullBody: string, newSynced: string): string {
+		if (this.sectionHeading) return replaceSection(fullBody, this.sectionHeading, newSynced);
+		if (this.excludeHeadings.length) return mergeExcluded(fullBody, this.excludeHeadings, newSynced);
+		return newSynced;
+	}
 
 	isTaskFrontmatter(fm: Record<string, unknown> | undefined): boolean {
 		if (!fm) return false;
@@ -86,7 +114,7 @@ export class TaskNoteRepository {
 		const title = this.cfg.storeTitleInFilename || typeof fm[f.title] !== "string" || !fm[f.title]
 			? file.basename
 			: String(fm[f.title]);
-		const notes = readBody ? splitBody(await this.app.vault.cachedRead(file)).body.trim() : "";
+		const notes = readBody ? this.syncedPortion(splitBody(await this.app.vault.cachedRead(file)).body.trim()) : "";
 		const modifiedFm = typeof fm[f.dateModified] === "string" ? Date.parse(fm[f.dateModified] as string) : NaN;
 		return {
 			file,
@@ -117,7 +145,8 @@ export class TaskNoteRepository {
 		}, this.cfg.filename, created);
 		const path = this.availablePath(this.cfg.tasksFolder, name);
 		this.touched.add(path);
-		const file = await this.app.vault.create(path, writeBody && w.notes ? w.notes.trim() + "\n" : "");
+		const initialBody = writeBody ? this.mergeBody("", w.notes.trim()) : "";
+		const file = await this.app.vault.create(path, initialBody ? initialBody + "\n" : "");
 		const now = created.toISOString();
 		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
 			const f = this.cfg.fields;
@@ -140,8 +169,9 @@ export class TaskNoteRepository {
 		this.touched.add(file.path);
 		if (writeBody && w.notes.trim() !== task.notes.trim()) {
 			await this.app.vault.process(file, (content) => {
-				const { frontmatter } = splitBody(content);
-				return frontmatter + (w.notes.trim() ? w.notes.trim() + "\n" : "");
+				const { frontmatter, body } = splitBody(content);
+				const merged = this.mergeBody(body, w.notes.trim());
+				return frontmatter + (merged ? merged + "\n" : "");
 			});
 		}
 		const now = new Date().toISOString();

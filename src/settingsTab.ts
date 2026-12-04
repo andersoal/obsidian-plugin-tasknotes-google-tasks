@@ -253,6 +253,13 @@ export class SettingsTab extends PluginSettingTab {
 				await this.save();
 			}));
 		new Setting(el)
+			.setName("Synced section heading")
+			.setDesc("If set, only this section (first match, any heading level — e.g. Task Description) is sent to Google; the rest of the note is never synced. Takes priority over \"Headings to exclude from sync\" above. Leave empty to sync the whole body as before.")
+			.addText((t) => t.setValue(this.s.sectionHeading).onChange(async (v) => {
+				this.s.sectionHeading = v;
+				await this.save();
+			}));
+		new Setting(el)
 			.setName("Propagate deletions")
 			.setDesc("Deleting a synced task on one side deletes it on the other (notes go to Obsidian's trash). When off, the pair is simply unlinked.")
 			.addToggle((t) => t.setValue(this.s.propagateDeletions).onChange(async (v) => {

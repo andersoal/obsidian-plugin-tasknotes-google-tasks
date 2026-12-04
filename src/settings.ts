@@ -64,6 +64,8 @@ export interface PluginSettings {
 	syncBody: boolean;
 	/** Heading titles (comma-separated) whose sections are left out of the notes sent to Google, e.g. headings a daily-note plugin adds. */
 	excludeHeadings: string;
+	/** If set, only this section (first match, any heading level) is sent to Google; the rest of the note stays local-only. Takes priority over excludeHeadings. */
+	sectionHeading: string;
 	propagateDeletions: boolean;
 	/** Link already-completed tasks that have never been synced (both directions). */
 	includeCompletedOnLink: boolean;
@@ -115,6 +117,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	dateMapping: "due-or-scheduled",
 	syncBody: true,
 	excludeHeadings: "",
+	sectionHeading: "",
 	propagateDeletions: true,
 	includeCompletedOnLink: false,
 
