@@ -29,6 +29,8 @@ export interface LocalWrite extends SyncFields {
 	completedAt?: string | null;
 	dateTarget: { set: DateProperty | null; clear: DateProperty[] };
 	previousContext: string | null;
+	/** The task's links from Google (e.g. the Gmail message it was created from), if any. Informational only: never read back or pushed. */
+	sourceLinks?: string[];
 }
 
 const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
@@ -58,6 +60,7 @@ export class TaskNoteRepository {
 		private cfg: TaskNotesConfig,
 		private idProperty: string,
 		private listIdProperty: string,
+		private linksProperty: string,
 	) {}
 
 	isTaskFrontmatter(fm: Record<string, unknown> | undefined): boolean {
@@ -203,6 +206,8 @@ export class TaskNoteRepository {
 		fm[f.dateModified] = now;
 		fm[this.idProperty] = w.googleTaskId;
 		fm[this.listIdProperty] = w.listId;
+		if (w.sourceLinks?.length) fm[this.linksProperty] = w.sourceLinks;
+		else delete fm[this.linksProperty];
 	}
 
 	private async ensureFolder(path: string) {

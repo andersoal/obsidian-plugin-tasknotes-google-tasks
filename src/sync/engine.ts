@@ -13,12 +13,14 @@ import {
 	effectiveDate,
 	encodeGoogleNotes,
 	fingerprint,
+	childrenOfParent,
 	isCompleted,
 	normaliseContext,
 	pickMappedContext,
 	resolve,
 	statusFromGoogle,
 	SyncFields,
+	taskLinks,
 } from "./model";
 
 export interface SyncSummary {
@@ -70,7 +72,7 @@ export class SyncEngine {
 		this.linkedThisRun = new Set();
 		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, errors: [] };
 		this.cfg = resolveConfig(this.app, this.settings);
-		this.repo = new TaskNoteRepository(this.app, this.cfg, this.settings.idProperty, this.settings.listIdProperty);
+		this.repo = new TaskNoteRepository(this.app, this.cfg, this.settings.idProperty, this.settings.listIdProperty, this.settings.linksProperty);
 
 		await this.refreshLists();
 		const active = activeMappings(this.settings.listMappings);
@@ -128,7 +130,7 @@ export class SyncEngine {
 				}
 				continue;
 			}
-			await this.guard(local.file.path, () => this.reconcile(local, r, contextToList, mappedContexts));
+			await this.guard(local.file.path, () => this.reconcile(local, r, contextToList, mappedContexts, remote));
 		}
 
 		// 2. Unlinked local notes with a mapped context → create in Google
@@ -217,6 +219,7 @@ export class SyncEngine {
 		r: RemoteEntry,
 		contextToList: Map<string, string>,
 		mappedContexts: Set<string>,
+		remote: Map<string, RemoteEntry>,
 	) {
 		const id = r.task.id;
 		// A note with no mapped context stays in its current list.
@@ -233,9 +236,15 @@ export class SyncEngine {
 			if (!this.settings.syncBody) write.notes = this.mergeMarkerOnly(r, lf);
 			if (lf.context !== r.context) {
 				const target = contextToList.get(lf.context)!;
-				const moved = await this.api.moveTask(r.listId, id, target, write);
+				const { task: moved, recreated } = await this.api.moveTask(r.listId, id, target, write);
 				listId = target;
 				taskId = moved.id;
+				if (recreated) {
+					this.log(
+						`${lf.title}: Google could not move this task directly (it likely has subtasks), so it was recreated in the new list under a new ID. Gmail links did not carry over.`,
+					);
+					await this.reparentOrphanedChildren(r.listId, id, target, taskId, remote, lf.title);
+				}
 			}
 			await this.api.patchTask(listId, taskId, write);
 			if (taskId !== id) {
@@ -249,13 +258,48 @@ export class SyncEngine {
 		} else if (decision.kind === "pull") {
 			const dateTarget = dateTargets(this.settings.dateMapping, !!local.due, !!local.scheduled, rf.date);
 			const previousContext = pickMappedContext(local.contexts, mappedContexts);
-			const file = await this.repo.update(local, { ...rf, googleTaskId: id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext }, this.settings.syncBody);
+			const file = await this.repo.update(local, { ...rf, googleTaskId: id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext, sourceLinks: taskLinks(r.task.links) }, this.settings.syncBody);
 			this.recordLink(id, r.listId, file.path, rf);
 			this.summary.pulled++;
 			this.log(`← ${rf.title}`);
 		} else {
 			if (local.listId !== r.listId) await this.repo.link(local.file, id, r.listId);
 			this.recordLink(id, r.listId, local.file.path, lf);
+		}
+	}
+
+	/**
+	 * After `moveTask` recreated a task under a new ID (see its docstring),
+	 * its direct subtasks still have `parent` set to the old, now-deleted
+	 * ID. Move each into the new list and reparent it there — two calls per
+	 * child, because Google ignores `parent` on a cross-list move (`setParent`
+	 * applies it in a following same-list move). Best-effort and one level
+	 * deep only, matching this plugin's existing "subtasks import as ordinary
+	 * tasks" scope: a failure on one child is logged as a normal sync error
+	 * and doesn't block the others or the parent's own push.
+	 */
+	private async reparentOrphanedChildren(
+		oldListId: string,
+		oldParentId: string,
+		newListId: string,
+		newParentId: string,
+		remote: Map<string, RemoteEntry>,
+		parentTitle: string,
+	) {
+		const siblings = [...remote.values()].filter((e) => e.listId === oldListId).map((e) => e.task);
+		for (const childId of childrenOfParent(siblings, oldParentId)) {
+			const child = remote.get(childId)!.task;
+			await this.guard(`${parentTitle} (subtask "${child.title ?? childId}")`, async () => {
+				const { task: movedChild } = await this.api.moveTask(oldListId, childId, newListId, {
+					title: child.title,
+					notes: child.notes,
+					status: child.status,
+					due: child.due ?? null,
+					completed: child.completed ?? null,
+				});
+				await this.api.setParent(newListId, movedChild.id, newParentId);
+				this.log(`  ↳ reattached subtask "${child.title ?? childId}" under its moved parent`);
+			});
 		}
 	}
 
@@ -278,7 +322,7 @@ export class SyncEngine {
 	private async createLocal(r: RemoteEntry) {
 		const rf = this.remoteFields(r);
 		const dateTarget = dateTargets(this.settings.dateMapping, false, false, rf.date);
-		const file = await this.repo.create({ ...rf, googleTaskId: r.task.id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext: null }, this.settings.syncBody);
+		const file = await this.repo.create({ ...rf, googleTaskId: r.task.id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext: null, sourceLinks: taskLinks(r.task.links) }, this.settings.syncBody);
 		this.recordLink(r.task.id, r.listId, file.path, rf);
 		this.summary.createdLocal++;
 		this.log(`+← ${rf.title}`);

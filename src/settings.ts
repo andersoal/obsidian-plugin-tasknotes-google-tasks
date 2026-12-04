@@ -58,6 +58,8 @@ export interface PluginSettings {
 	/** Frontmatter keys this plugin owns. */
 	idProperty: string;
 	listIdProperty: string;
+	/** Informational only: the task's links from Google (e.g. a Gmail message), written as a list. Never read back or pushed. */
+	linksProperty: string;
 
 	/** Which TaskNotes date maps to Google's date. */
 	dateMapping: DateMapping;
@@ -109,6 +111,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 
 	idProperty: "googleTaskId",
 	listIdProperty: "googleTaskListId",
+	linksProperty: "googleTaskLinks",
 
 	dateMapping: "due-or-scheduled",
 	syncBody: true,

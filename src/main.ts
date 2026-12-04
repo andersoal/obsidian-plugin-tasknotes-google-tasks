@@ -95,7 +95,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		if (known) return true;
 		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
 		const cfg = resolveConfig(this.app, this.settings);
-		return new TaskNoteRepository(this.app, cfg, this.settings.idProperty, this.settings.listIdProperty).isTaskFrontmatter(fm);
+		return new TaskNoteRepository(this.app, cfg, this.settings.idProperty, this.settings.listIdProperty, this.settings.linksProperty).isTaskFrontmatter(fm);
 	}
 
 	private scheduleChangeSync() {
