@@ -1,5 +1,5 @@
 import { normalizePath, Vault } from "obsidian";
-import type { SyncRecord } from "./sync/model";
+import type { SyncLogEntry, SyncRecord } from "./sync/model";
 
 /** Internal sync bookkeeping: what's linked, and what's been deliberately unlinked. */
 export interface SyncState {
@@ -7,9 +7,11 @@ export interface SyncState {
 	records: Record<string, SyncRecord>;
 	/** Google task IDs the user unlinked; never re-imported. */
 	ignoredRemoteIds: string[];
+	/** Most recent first; only syncs that changed something or failed somewhere. */
+	syncLog: SyncLogEntry[];
 }
 
-export const DEFAULT_SYNC_STATE: SyncState = { records: {}, ignoredRemoteIds: [] };
+export const DEFAULT_SYNC_STATE: SyncState = { records: {}, ignoredRemoteIds: [], syncLog: [] };
 
 const FILE_NAME = "sync-state.json";
 
@@ -30,7 +32,7 @@ export class SyncStateStore {
 		try {
 			return { ...DEFAULT_SYNC_STATE, ...JSON.parse(await this.adapter.read(this.path)) };
 		} catch {
-			return { records: {}, ignoredRemoteIds: [] };
+			return { records: {}, ignoredRemoteIds: [], syncLog: [] };
 		}
 	}
 

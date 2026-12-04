@@ -143,6 +143,7 @@ As a safety net, a sync refuses to delete more than half of your linked tasks at
 - **Sync note body**: turn this off to sync only the title, status and date. The marker line is still maintained.
 - **Include completed tasks when linking**: by default, completed tasks that have never been synced are skipped in both directions, so your Google history doesn't flood the vault.
 - **Use TaskNotes settings**: reads the tasks folder, task tag or property, property names and statuses from TaskNotes. Turn it off to set them yourself.
+- **Sync log** (or the **Show sync log** command): lists what the last 50 syncs that changed something did, task by task, plus any errors. It's kept in `sync-state.json`, and a sync that changes nothing adds no entry, so it doesn't cause extra file writes.
 - **Reset sync state**: forgets the last-sync snapshot, keeping frontmatter links. Use it to get past the deletion safety net on purpose — a deletion it had blocked can go through on the next sync.
 
 ## Troubleshooting

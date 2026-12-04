@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+	appendToLog,
+	SYNC_LOG_LIMIT,
 	dateTargets,
 	decodeGoogleNotes,
 	dueFromGoogle,
@@ -169,4 +171,17 @@ test("taskFilename follows TaskNotes' custom template", () => {
 	assert.equal(taskFilename(ctx, { ...custom("_{{title}}"), storeTitleInFilename: true }, now), "Buy milk");
 	assert.equal(taskFilename(ctx, { ...custom("_{{title}}"), format: "zettel" }, now), "Buy milk");
 	assert.equal(taskFilename(ctx, custom("  "), now), "Buy milk");
+});
+
+test("appendToLog keeps only runs that changed something, newest first, capped", () => {
+	assert.deepEqual(appendToLog([], { events: [], errors: [] }, 1), [], "no-op run adds nothing");
+	const one = appendToLog([], { events: ["Created in Google: A"], errors: [] }, 1);
+	assert.deepEqual(one, [{ time: 1, events: ["Created in Google: A"], errors: [] }]);
+	const err = appendToLog(one, { events: [], errors: ["x: boom"] }, 2);
+	assert.equal(err[0].time, 2);
+	assert.equal(appendToLog(err, { events: [], errors: ["x: boom"] }, 3), err, "same errors again adds nothing");
+	let log = err;
+	for (let i = 0; i < SYNC_LOG_LIMIT + 5; i++) log = appendToLog(log, { events: [`e${i}`], errors: [] }, 10 + i);
+	assert.equal(log.length, SYNC_LOG_LIMIT);
+	assert.deepEqual(log[0].events, [`e${SYNC_LOG_LIMIT + 4}`]);
 });

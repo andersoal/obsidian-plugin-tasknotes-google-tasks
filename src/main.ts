@@ -4,7 +4,9 @@ import { TasksApi } from "./google/tasksApi";
 import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
 import { SettingsTab } from "./settingsTab";
 import { SyncEngine, SyncSummary } from "./sync/engine";
+import { SyncLogModal } from "./syncLogModal";
 import { SyncStateStore } from "./syncStateStore";
+import { appendToLog } from "./sync/model";
 import { resolveConfig } from "./tasknotes/config";
 import { TaskNoteRepository } from "./tasknotes/repository";
 import { errorMessage } from "./util";
@@ -54,6 +56,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			else new Notice("Google Tasks: only a desktop computer can be the one that syncs.");
 		} });
 		this.addCommand({ id: "sync-anywhere", name: "Sync automatically on every device", callback: () => void this.setSyncHost("") });
+		this.addCommand({ id: "show-sync-log", name: "Show sync log", callback: () => new SyncLogModal(this.app, this.settings.syncLog).open() });
 		this.addCommand({ id: "toggle-status-bar", name: "Toggle status bar sync time", callback: () => void this.setStatusBarVisible(!this.settings.showStatusBar) });
 
 		this.addSettingTab(new SettingsTab(this.app, this));
@@ -116,7 +119,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		let state = await this.syncStateStore.load();
 		const stateIsEmpty = Object.keys(state.records).length === 0 && state.ignoredRemoteIds.length === 0;
 		const migratingState = stateIsEmpty && (legacyRecords || legacyIgnored);
-		if (migratingState) state = { records: legacyRecords ?? {}, ignoredRemoteIds: legacyIgnored ?? [] };
+		if (migratingState) state = { records: legacyRecords ?? {}, ignoredRemoteIds: legacyIgnored ?? [], syncLog: [] };
 		this.settings = { ...DEFAULT_SETTINGS, ...rest, ...state, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) } };
 		this.savedJson = JSON.stringify(this.settings);
 		if (migratingState) await this.saveSettings(); // rewrites data.json without the now-migrated sync state
@@ -147,9 +150,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	async saveSettings() {
-		const { records, ignoredRemoteIds, ...config } = this.settings;
+		const { records, ignoredRemoteIds, syncLog, ...config } = this.settings;
 		await this.saveData(config);
-		await this.syncStateStore.save({ records, ignoredRemoteIds });
+		await this.syncStateStore.save({ records, ignoredRemoteIds, syncLog });
 		this.savedJson = JSON.stringify(this.settings);
 	}
 
@@ -265,6 +268,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		try {
 			const s = await engine.run();
 			this.setLastSync(Date.now());
+			this.settings.syncLog = appendToLog(this.settings.syncLog, s, this.lastSync);
 			await this.saveSettingsIfChanged();
 			const changed = s.pushed + s.pulled + s.createdLocal + s.createdRemote + s.deletedLocal + s.deletedRemote;
 			if (s.errors.length) {

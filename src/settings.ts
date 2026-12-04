@@ -1,5 +1,5 @@
 import type { TokenSet } from "./google/auth";
-import type { DateMapping, SyncRecord } from "./sync/model";
+import type { DateMapping, SyncLogEntry, SyncRecord } from "./sync/model";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
 export interface ListMapping {
@@ -70,6 +70,8 @@ export interface PluginSettings {
 	records: Record<string, SyncRecord>;
 	/** Google task IDs the user unlinked; never re-imported. */
 	ignoredRemoteIds: string[];
+	/** What recent syncs did; saved in sync-state.json. */
+	syncLog: SyncLogEntry[];
 }
 
 export const DEFAULT_SETTINGS: PluginSettings = {
@@ -117,4 +119,5 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 
 	records: {},
 	ignoredRemoteIds: [],
+	syncLog: [],
 };
