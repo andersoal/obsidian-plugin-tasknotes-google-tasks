@@ -1,7 +1,7 @@
 import { Notice, Platform, Plugin, TAbstractFile, TFile } from "obsidian";
 import { refresh, revoke, signIn } from "./google/auth";
 import { TasksApi } from "./google/tasksApi";
-import { DEFAULT_SECRETS, Secrets, SecretsStore } from "./secretsStore";
+import { createSecretsStore, DEFAULT_SECRETS, Secrets, SecretsBackend, SecretsStore } from "./secretsStore";
 import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
 import { SettingsTab } from "./settingsTab";
 import { SyncEngine, SyncSummary } from "./sync/engine";
@@ -39,7 +39,6 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	readonly hostname: string | null = readHostname();
 
 	async onload() {
-		this.secretsStore = new SecretsStore(this.app.vault.adapter, this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`);
 		await this.loadSettings();
 		this.api = new TasksApi(() => this.getAccessToken());
 
@@ -116,6 +115,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		// Older versions kept lastSync, and the OAuth client secret and tokens, in data.json.
 		const { lastSync: legacyLastSync, clientId: legacyClientId, clientSecret: legacyClientSecret, tokens: legacyTokens, ...rest } = data;
 		this.settings = { ...DEFAULT_SETTINGS, ...rest, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) } };
+		this.secretsStore = createSecretsStore(this.settings.secretsBackend, this.app, this.pluginDir());
 		this.secrets = await this.secretsStore.load();
 		if (!this.secrets.clientId && !this.secrets.clientSecret && !this.secrets.tokens && (legacyClientId || legacyClientSecret || legacyTokens)) {
 			this.secrets = { clientId: legacyClientId ?? "", clientSecret: legacyClientSecret ?? "", tokens: legacyTokens ?? null };
@@ -155,6 +155,22 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 
 	async saveSecrets() {
 		await this.secretsStore.save(this.secrets);
+	}
+
+	private pluginDir(): string {
+		return this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`;
+	}
+
+	/** Move secrets to the other backend (file ↔ OS Secret Storage) and clear the old one. */
+	async setSecretsBackend(backend: SecretsBackend) {
+		if (backend === this.settings.secretsBackend) return;
+		const oldStore = this.secretsStore;
+		const newStore = createSecretsStore(backend, this.app, this.pluginDir());
+		await newStore.save(this.secrets);
+		await oldStore.clear();
+		this.secretsStore = newStore;
+		this.settings.secretsBackend = backend;
+		await this.saveSettings();
 	}
 
 	/** Save only if settings differ from what's in data.json. Every write wakes every device syncing the vault. */

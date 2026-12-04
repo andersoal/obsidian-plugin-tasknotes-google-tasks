@@ -1,3 +1,4 @@
+import type { SecretsBackend } from "./secretsStore";
 import type { DateMapping, SyncRecord } from "./sync/model";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
@@ -44,6 +45,9 @@ export interface PluginSettings {
 	/** Hostname of the only computer that syncs automatically; "" means every device. */
 	syncHost: string;
 
+	/** Where OAuth credentials and tokens are kept. See secretsStore.ts. */
+	secretsBackend: SecretsBackend;
+
 	listMappings: ListMapping[];
 
 	/** Read folder, tag, field names and statuses from the installed TaskNotes plugin. */
@@ -74,6 +78,8 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	syncOnChange: true,
 	showStatusBar: true,
 	syncHost: "",
+
+	secretsBackend: "file",
 
 	listMappings: [],
 

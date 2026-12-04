@@ -43,6 +43,17 @@ export class SettingsTab extends PluginSettingTab {
 			cls: "setting-item-description",
 			text: "Create an OAuth client of type “Desktop app” in Google Cloud Console with the Google Tasks API enabled, then paste its ID and secret here. See the README for step-by-step instructions.",
 		});
+		new Setting(el)
+			.setName("Secrets storage")
+			.setDesc("Where the client secret and sign-in tokens below are kept, never in data.json. \"secrets.json\" is a plain file next to data.json: Obsidian Sync, git or any file backup moves it, so sign-in follows you to another device — but it sits unencrypted on disk. \"OS Secret Storage\" (Settings → Keychain) is encrypted by your operating system, but is per-device: it will NOT follow you to another computer or mobile, so you'd sign in again there. Switching moves what's already saved to the other place.")
+			.addDropdown((d) => d
+				.addOption("file", "secrets.json (file, syncs)")
+				.addOption("os", "OS Secret Storage (encrypted, per-device)")
+				.setValue(this.s.secretsBackend)
+				.onChange(async (v) => {
+					await this.plugin.setSecretsBackend(v as "file" | "os");
+					this.display();
+				}));
 		new Setting(el).setName("OAuth client ID").addText((t) =>
 			t.setPlaceholder("…apps.googleusercontent.com").setValue(this.secrets.clientId).onChange(async (v) => {
 				this.secrets.clientId = v.trim();
