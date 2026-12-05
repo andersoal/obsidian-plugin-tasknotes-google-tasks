@@ -248,6 +248,8 @@ The plugin adds these properties to task notes: `googleTaskId`, `googleTaskListI
 
 The plugin sends data only to Google: `accounts.google.com` and `oauth2.googleapis.com` for sign-in, and `tasks.googleapis.com` for your tasks. During sign-in, a short-lived local server on `127.0.0.1` receives Google's reply.
 
+**Upgrading.** Older versions kept your sign-in and the linked-pair records in `data.json`. On the first start after the upgrade, the plugin moves them to `secrets.json` and `sync-state.json` and removes them from `data.json`. You stay signed in. The plugin never overwrites a newer `secrets.json` or `sync-state.json` with the old fields. Going back to an older version is not supported. It does not read the new files, so it asks you to sign in again and starts without its records.
+
 To remove the plugin, click **Sign out** (this revokes the plugin's access at Google), then uninstall it. Uninstalling deletes the files above. It keeps the properties in your notes and the tasks in Google. If you can't sign out, remove the app at <https://myaccount.google.com/permissions>.
 
 
