@@ -1,6 +1,9 @@
 import { Notice, Platform, Plugin, TAbstractFile, TFile } from "obsidian";
 import { refresh, revoke, signIn } from "./google/auth";
+import { SignInEndedError } from "./google/authErrors";
+import { mergeLegacySecrets, mergeLegacyState, splitLegacyData } from "./migration";
 import { TasksApi } from "./google/tasksApi";
+import { createSecretsStore, DEFAULT_SECRETS, Secrets, SecretsBackend, SecretsStore } from "./secretsStore";
 import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
 import { SettingsTab } from "./settingsTab";
 import { SyncEngine, SyncSummary } from "./sync/engine";
@@ -23,8 +26,14 @@ const LAST_SYNC_KEY = "tasknotes-google-tasks:lastSync";
 export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	settings!: PluginSettings;
 	private syncStateStore!: SyncStateStore;
+	secrets: Secrets = DEFAULT_SECRETS;
+	private secretsStore!: SecretsStore;
 	api!: TasksApi;
 	private syncing = false;
+	/** Google ended the sign-in. Auto syncs pause until the user signs in again, because retrying can never work. */
+	signInEnded = false;
+	/** Parallel API calls share one token refresh. */
+	private refreshInFlight: Promise<string> | null = null;
 	private intervalId: number | null = null;
 	private statusBar!: HTMLElement;
 	private changeTimer: number | null = null;
@@ -69,7 +78,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 
 		this.app.workspace.onLayoutReady(async () => {
 			this.restartInterval();
-			if (this.syncHere && this.settings.syncOnStartup && this.settings.tokens) {
+			if (this.syncHere && this.settings.syncOnStartup && this.secrets.tokens) {
 				await this.waitForIndex();
 				void this.sync(false);
 			}
@@ -83,7 +92,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 
 	/** Queue a sync after a task note is created, edited, renamed or deleted. */
 	private onTaskChanged(file: TAbstractFile, oldPath?: string) {
-		if (!this.syncHere || !this.settings.syncOnChange || !this.settings.tokens) return;
+		if (!this.syncHere || !this.settings.syncOnChange || !this.secrets.tokens) return;
 		if (!(file instanceof TFile) || file.extension !== "md") return;
 		const now = Date.now();
 		if ((this.ownWrites.get(file.path) ?? 0) > now || (oldPath && (this.ownWrites.get(oldPath) ?? 0) > now)) return;
@@ -115,21 +124,18 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		const data = (await this.loadData()) ?? {};
-		// Older versions kept lastSync, and sync state (records/ignoredRemoteIds), in data.json.
-		const { lastSync: legacyLastSync, records: legacyRecords, ignoredRemoteIds: legacyIgnored, linkSubtasksToParent: legacyLink, ...rest } = data;
-		// The earlier "Link subtasks to their parent" toggle: off carries over as "off", on as the default "fromGoogle".
-		if (legacyLink === false && rest.subtaskLinkMode === undefined) rest.subtaskLinkMode = "off";
-		let state = await this.syncStateStore.load();
-		const stateIsEmpty = Object.keys(state.records).length === 0 && state.ignoredRemoteIds.length === 0;
-		const migratingState = stateIsEmpty && (legacyRecords || legacyIgnored);
-		if (migratingState) state = { records: legacyRecords ?? {}, ignoredRemoteIds: legacyIgnored ?? [], pendingSubtaskDecisions: {}, syncLog: [] };
+		const { rest, legacy } = splitLegacyData((await this.loadData()) ?? {});
+		const { state, migrated: migratingState } = mergeLegacyState(await this.syncStateStore.load(), legacy);
 		this.settings = { ...DEFAULT_SETTINGS, ...rest, ...state, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) } };
 		this.savedJson = JSON.stringify(this.settings);
-		if (migratingState) await this.saveSettings(); // rewrites data.json without the now-migrated sync state
+		this.secretsStore = createSecretsStore(this.settings.secretsBackend, this.app, this.pluginDir());
+		const { secrets, migrated: migratingSecrets } = mergeLegacySecrets(await this.secretsStore.load(), legacy);
+		this.secrets = secrets;
+		if (migratingSecrets) await this.saveSecrets();
+		if (migratingState || migratingSecrets) await this.saveSettings(); // rewrites data.json without the migrated fields
 		const stored = Number(this.loadLocal(LAST_SYNC_KEY));
 		this.lastSync = stored > 0 ? stored : 0;
-		if (!this.lastSync && this.syncHere && Number(legacyLastSync) > 0) this.setLastSync(Number(legacyLastSync));
+		if (!this.lastSync && this.syncHere && Number(legacy.lastSync) > 0) this.setLastSync(Number(legacy.lastSync));
 	}
 
 	/** Record this device's last sync time in local storage. */
@@ -155,9 +161,30 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 
 	async saveSettings() {
 		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, ...config } = this.settings;
-		await this.saveData(config);
+		// State first: if we stop between the two writes, the records are saved and data.json still holds a stale copy that the next load ignores.
 		await this.syncStateStore.save({ records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog });
+		await this.saveData(config);
 		this.savedJson = JSON.stringify(this.settings);
+	}
+
+	async saveSecrets() {
+		await this.secretsStore.save(this.secrets);
+	}
+
+	private pluginDir(): string {
+		return this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`;
+	}
+
+	/** Move secrets to the other backend (file ↔ OS Secret Storage) and clear the old one. */
+	async setSecretsBackend(backend: SecretsBackend) {
+		if (backend === this.settings.secretsBackend) return;
+		const oldStore = this.secretsStore;
+		const newStore = createSecretsStore(backend, this.app, this.pluginDir());
+		await newStore.save(this.secrets);
+		await oldStore.clear();
+		this.secretsStore = newStore;
+		this.settings.secretsBackend = backend;
+		await this.saveSettings();
 	}
 
 	/** Save only if settings differ from what's in data.json/sync-state.json. Every write wakes every device syncing the vault. */
@@ -194,23 +221,42 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	async getAccessToken(): Promise<string> {
-		const t = this.settings.tokens;
+		const t = this.secrets.tokens;
 		if (!t) throw new Error("Not signed in to Google.");
 		if (Date.now() < t.expiresAt) return t.accessToken;
-		this.settings.tokens = await refresh(this.client(), t);
-		await this.saveSettings();
-		return this.settings.tokens.accessToken;
+		if (!this.refreshInFlight) {
+			this.refreshInFlight = this.refreshTokens(t).finally(() => { this.refreshInFlight = null; });
+		}
+		return this.refreshInFlight;
+	}
+
+	private async refreshTokens(t: NonNullable<typeof this.secrets.tokens>): Promise<string> {
+		const fresh = await refresh(this.client(), t);
+		this.secrets.tokens = fresh;
+		await this.saveSecrets();
+		this.signInEnded = false;
+		return fresh.accessToken;
+	}
+
+	/** Tell the user once (or on a manual sync) why syncing stopped, and pause the automatic syncs. */
+	private handleSignInEnded(e: SignInEndedError, interactive: boolean) {
+		const first = !this.signInEnded;
+		this.signInEnded = true;
+		console.error(`[tasknotes-google-tasks] ${e.message}`);
+		if (first || interactive) new Notice(`Google Tasks: ${e.message}`, 30_000);
 	}
 
 	private client() {
-		return { clientId: this.settings.clientId.trim(), clientSecret: this.settings.clientSecret.trim() };
+		return { clientId: this.secrets.clientId.trim(), clientSecret: this.secrets.clientSecret.trim() };
 	}
 
 	async signIn() {
 		try {
 			new Notice("Opening Google sign-in in your browser…");
-			this.settings.tokens = await signIn(this.client());
-			await this.saveSettings();
+			this.secrets.tokens = await signIn(this.client());
+			await this.saveSecrets();
+			this.signInEnded = false;
+			this.updateStatusBar();
 			new Notice("Signed in to Google Tasks.");
 			await this.refreshLists();
 		} catch (e) {
@@ -219,9 +265,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	async signOut() {
-		if (this.settings.tokens) await revoke(this.settings.tokens).catch(() => {});
-		this.settings.tokens = null;
-		await this.saveSettings();
+		if (this.secrets.tokens) await revoke(this.secrets.tokens).catch(() => {});
+		this.secrets.tokens = null;
+		await this.saveSecrets();
 	}
 
 	async refreshLists() {
@@ -256,11 +302,12 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	/** `interactive` syncs (command, ribbon, button) run even when automatic sync is paused on this device. */
 	async sync(interactive: boolean): Promise<SyncSummary | null> {
 		if (!interactive && !this.syncHere) return null;
+		if (!interactive && this.signInEnded) return null;
 		if (this.syncing) {
 			if (interactive) new Notice("A Google Tasks sync is already running.");
 			return null;
 		}
-		if (!this.settings.tokens) {
+		if (!this.secrets.tokens) {
 			if (interactive) new Notice("Sign in to Google in the TaskNotes Google Tasks settings first.");
 			return null;
 		}
@@ -284,6 +331,10 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			}
 			return s;
 		} catch (e) {
+			if (e instanceof SignInEndedError) {
+				this.handleSignInEnded(e, interactive);
+				return null;
+			}
 			// Log text, not the Error object: log collectors such as Logstravaganza serialize an Error as "{}".
 			console.error(`[tasknotes-google-tasks] sync failed: ${errorMessage(e)}${e instanceof Error && e.stack ? `\n${e.stack}` : ""}`);
 			new Notice(`Google Tasks sync failed: ${errorMessage(e)}`, 10_000);
@@ -334,7 +385,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	private updateStatusBar(text?: string) {
 		this.statusBar.toggle(this.settings.showStatusBar && this.syncHere);
 		const last = this.lastSync ? new Date(this.lastSync).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "never";
-		this.statusBar.setText(`Google Tasks: ${text ?? last}`);
+		this.statusBar.setText(`Google Tasks: ${text ?? (this.signInEnded ? "sign in needed" : last)}`);
 	}
 }
 
