@@ -17,7 +17,7 @@ src/
     config.ts          Resolves TaskNotes conventions (folder, tag, field names, statuses)
     repository.ts      Reads and writes task notes (frontmatter + body)
   sync/
-    model.ts           Pure logic: field normalisation, fingerprints, conflict resolution, status marker
+    model.ts           Pure logic: field normalisation, fingerprints, conflict resolution, status marker, filenames
     lists.ts           Pure logic: merging fetched lists into mappings, validating mappings
     engine.ts          Orchestrates one sync run
 tests/
