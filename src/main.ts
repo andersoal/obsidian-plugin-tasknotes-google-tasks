@@ -75,6 +75,10 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		this.addCommand({ id: "sync", name: "Sync with Google Tasks", callback: () => void this.sync(true) });
 		this.addCommand({ id: "refresh-lists", name: "Refresh Google Tasks lists", callback: () => void this.refreshLists() });
 		this.addCommand({ id: "sign-in", name: "Sign in to Google", callback: () => void this.signIn() });
+		this.addCommand({ id: "copy-settings-markdown", name: "Copy settings as Markdown", callback: async () => {
+			await navigator.clipboard.writeText(new SettingsTab(this.app, this).toMarkdown());
+			new Notice("Google Tasks: settings copied as Markdown (no secrets).");
+		} });
 		this.addCommand({ id: "sync-only-here", name: "Sync automatically only on this computer", callback: () => {
 			if (this.hostname) void this.setSyncHost(this.hostname);
 			else new Notice("Google Tasks: only a desktop computer can be the one that syncs.");
