@@ -277,6 +277,33 @@ export class SettingsTab extends PluginSettingTab {
 				});
 			});
 		new Setting(el)
+			.setName(tr("sync.fetch.name"))
+			.setDesc(tr("sync.fetch.desc"))
+			.addDropdown((d) => d
+				.addOption("all", tr("sync.fetch.all"))
+				.addOption("changed", tr("sync.fetch.changed"))
+				.setValue(this.s.fetchMode)
+				.onChange(async (v) => {
+					this.s.fetchMode = v as "all" | "changed";
+					await this.save();
+					this.display();
+				}));
+		if (this.s.fetchMode === "changed") {
+			new Setting(el)
+				.setName(tr("sync.fullCheck.name"))
+				.setDesc(tr("sync.fullCheck.desc"))
+				.addText((t) => {
+					t.inputEl.type = "number";
+					t.inputEl.min = "0";
+					t.setValue(String(this.s.fullCheckHours)).onChange(async (v) => {
+						const n = Number(v);
+						if (!Number.isFinite(n) || n < 0) return;
+						this.s.fullCheckHours = n;
+						await this.save();
+					});
+				});
+		}
+		new Setting(el)
 			.setName(tr("sync.listsPerSync.name"))
 			.setDesc(tr("sync.listsPerSync.desc"))
 			.addText((t) => {

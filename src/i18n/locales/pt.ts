@@ -293,4 +293,10 @@ export const pt: Record<keyof typeof en, string> = {
 	"sync.pause.desc": "0 significa sem pausa (o padrão do Google). Uma pausa distribui as requisições de uma sincronização grande por mais tempo. Quando o Google responde que você enviou requisições demais, o plugin espera e tenta de novo, qualquer que seja este valor.",
 	"sync.listsPerSync.name": "Listas a verificar em cada sincronização",
 	"sync.listsPerSync.desc": "0 significa todas as listas (o padrão do Google). Um número como 2 faz cada sincronização verificar só essa quantidade de listas, em rodízio, então uma conta grande é lida em partes. Uma tarefa de uma lista que esta sincronização pula espera a vez dessa lista. As notas continuam sendo criadas e movidas para qualquer lista mapeada.",
+	"sync.fetch.name": "Ler do Google",
+	"sync.fetch.all": "Todas as tarefas, a cada sincronização (padrão do Google)",
+	"sync.fetch.changed": "Só o que mudou",
+	"sync.fetch.desc": "Só o que mudou pede ao Google as tarefas alteradas desde a última leitura, e guarda uma cópia do restante no sync-state.json. É mais rápido em listas grandes. A lista inteira é lida de novo de tempos em tempos, e depois de qualquer erro.",
+	"sync.fullCheck.name": "Ler as listas inteiras de novo a cada (horas)",
+	"sync.fullCheck.desc": "24 por padrão. 0 lê as listas inteiras a cada sincronização.",
 };

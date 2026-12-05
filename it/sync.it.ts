@@ -280,6 +280,63 @@ test("Deleting a note deletes its Google task (default)", async (c) => {
 	assert.equal(await google("Delete me"), undefined);
 });
 
+// Reading only changes. A steady state: one more sync absorbs this sync's own writes, then the cursor is set just before now (as the probe showed, Google needs a small margin).
+const quiet = async (c: Ctx) => {
+	await c.sync();
+	await new Promise((r) => setTimeout(r, 3000));
+	for (const e of Object.values(c.settings.remoteCache)) e.cursor = Date.now() - 1500;
+};
+
+test("Only changes: a Google edit is pulled, a Google delete trashes the note, a note edit is pushed, untouched tasks stay", async (c) => {
+	c.note("Keep"); c.note("Edit remote"); c.note("Delete remote"); c.note("Edit local");
+	await c.sync();
+	assert.equal(Object.keys(c.settings.remoteCache).length, 2, "both mapped lists are remembered");
+	await quiet(c);
+	await api.patchTask(A, (await gtask("Edit remote")).task.id, { title: "Edited in Google" });
+	await api.deleteTask(A, (await gtask("Delete remote")).task.id);
+	c.edit("Edit local", { priority: "high" });
+	await c.sync();
+	assert.ok(c.has("Edited in Google") && !c.has("Edit remote"), "the Google edit came to the note");
+	assert.ok(!c.has("Delete remote"), "the Google delete trashed the note");
+	assert.equal(c.fm("Edit local").priority, "high");
+	assert.ok(c.has("Keep"), "an untouched task stays");
+	assert.ok(await google("Keep"), "and is still in Google");
+	await c.sync();
+	assert.equal(c.last.events.length, 0, "a quiet sync changes nothing");
+}, { fetchMode: "changed" });
+
+test("Only changes: a task that is not in the cache yet is created as a note", async (c) => {
+	c.note("Seed");
+	await c.sync();
+	await quiet(c);
+	await api.insertTask(A, { title: "Born in Google" });
+	await c.sync();
+	assert.ok(c.has("Born in Google"));
+}, { fetchMode: "changed" });
+
+test("Only changes: a failed change read falls back to the whole list", async (c) => {
+	c.note("Seed2");
+	await c.sync();
+	await api.insertTask(A, { title: "Missed" });
+	c.settings.remoteCache[A].cursor = Number.NaN; // An invalid time makes Google refuse the change read.
+	await c.sync();
+	assert.ok(c.has("Missed"), "the whole list was read after the failure");
+}, { fetchMode: "changed" });
+
+test("Only changes: a whole read is due when the last one is old", async (c) => {
+	c.note("Seed3");
+	await c.sync();
+	await quiet(c);
+	const id = await api.insertTask(A, { title: "Old and quiet" });
+	await api.patchTask(A, id.id, { title: "Old and quiet" }); // Changed before the cursor, so only a whole read sees it.
+	for (const e of Object.values(c.settings.remoteCache)) e.cursor = Date.now() + 3_600_000;
+	await c.sync();
+	assert.ok(!c.has("Old and quiet"), "a change read skips it");
+	for (const e of Object.values(c.settings.remoteCache)) e.fullAt = 0;
+	await c.sync();
+	assert.ok(c.has("Old and quiet"), "a whole read finds it");
+}, { fetchMode: "changed" });
+
 test("Deleting a note can complete its Google task instead, and it isn't re-imported", async (c) => {
 	c.note("Complete me");
 	await c.sync();
