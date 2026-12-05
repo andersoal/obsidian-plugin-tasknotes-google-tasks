@@ -261,7 +261,7 @@ export const en = {
 	"advanced.copySettingsJson.name": "Copy settings as JSON",
 	"advanced.copySettingsJson.desc": "Copies what data.json holds: every setting and its value, as JSON. It holds no secret, only the names of the Keychain entries.",
 	"advanced.copyStateJson.name": "Copy sync state as JSON",
-	"advanced.copyStateJson.desc": "Copies what sync-state.json holds: the linked tasks (with note paths), ignored IDs, pending subtask questions and the sync log. It can be long. It holds no secret.",
+	"advanced.copyStateJson.desc": "Copies what sync-state.json holds: the linked tasks (with note paths), ignored IDs, pending subtask questions, the sync log and the Google lists with their contexts. It can be long. It holds no secret.",
 	"advanced.idProperty.name": "Google task ID property",
 	"advanced.idProperty.desc": "Frontmatter key that links a note to its Google task. Changing it unlinks existing notes.",
 	"advanced.listIdProperty.name": "Google list ID property",

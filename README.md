@@ -273,14 +273,16 @@ The plugin keeps these files in `.obsidian/plugins/tasknotes-google-tasks/`:
 | File | Holds |
 | --- | --- |
 | `data.json` | Your settings. |
-| `sync-state.json` | The record of each linked pair, the IDs the plugin ignores, pending subtask questions and the sync log. |
+| `sync-state.json` | The record of each linked pair, the IDs the plugin ignores, pending subtask questions, the sync log, and your Google lists with the context of each. |
 | `secrets.json` | Your OAuth client ID and secret, and your tokens. Only with the default **Secrets storage**. With the Keychain and **Sign-in tokens** set to the file, only your tokens. |
 
 The plugin adds these properties to task notes: `googleTaskId`, `googleTaskListId`, `googleTaskLinks` (the names are settings), `completedDate`, and `contexts` and `projects` links when it follows a Google list or subtask. In Google, it adds a marker line to the notes of a task with a TaskNotes status that Google doesn't have.
 
+**Sharing your settings.** Some people publish or share `data.json` (a public garden, dotfiles). It holds no secret, no Google list name or ID, and no note path. It does hold the name of your computer in **Only sync automatically on**, and the names of your Keychain entries. Clear the first one if you want to keep it private. Keep `sync-state.json` and `secrets.json` out of anything you share. The context-to-list mapping does not travel with `data.json`: on a new vault, sign in, refresh the lists and map them again.
+
 The plugin sends data only to Google: `accounts.google.com` and `oauth2.googleapis.com` for sign-in, and `tasks.googleapis.com` for your tasks. During sign-in, a short-lived local server on `127.0.0.1` receives Google's reply.
 
-**Upgrading.** Older versions kept your sign-in and the linked-pair records in `data.json`. On the first start after the upgrade, the plugin moves them to `secrets.json` and `sync-state.json` and removes them from `data.json`. You stay signed in. The plugin never overwrites a newer `secrets.json` or `sync-state.json` with the old fields. Going back to an older version is not supported. It does not read the new files, so it asks you to sign in again and starts without its records.
+**Upgrading.** Older versions kept your sign-in, the linked-pair records and the list mappings in `data.json`. On the first start after the upgrade, the plugin moves them to `secrets.json` and `sync-state.json` and removes them from `data.json`. You stay signed in. The plugin never overwrites a newer `secrets.json` or `sync-state.json` with the old fields. Going back to an older version is not supported. It does not read the new files, so it asks you to sign in again and starts without its records.
 
 To remove the plugin, click **Sign out** (this revokes the plugin's access at Google), then uninstall it. Uninstalling deletes the files above. It keeps the properties in your notes and the tasks in Google. If you can't sign out, remove the app at <https://myaccount.google.com/permissions>.
 

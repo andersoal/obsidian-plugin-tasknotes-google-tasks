@@ -1,8 +1,9 @@
 import { normalizePath, Vault } from "obsidian";
 import { readJsonObject } from "./safeJson";
+import type { ListMapping } from "./settings";
 import type { PendingSubtaskDecision, SyncLogEntry, SyncRecord } from "./sync/model";
 
-/** Internal sync bookkeeping: what's linked, and what's been deliberately unlinked. */
+/** Internal sync bookkeeping: what's linked, what's been deliberately unlinked, and the Google lists. */
 export interface SyncState {
 	/** Keyed by Google task ID. */
 	records: Record<string, SyncRecord>;
@@ -12,9 +13,14 @@ export interface SyncState {
 	pendingSubtaskDecisions: Record<string, PendingSubtaskDecision>;
 	/** Most recent first; only syncs that changed something or failed somewhere. */
 	syncLog: SyncLogEntry[];
+	/**
+	 * The Google lists and the context each maps to. Here and not in data.json: the IDs and names belong to one Google
+	 * account, and some people share data.json (a public garden, dotfiles) while this file stays on their machine.
+	 */
+	listMappings: ListMapping[];
 }
 
-export const DEFAULT_SYNC_STATE: SyncState = { records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {}, syncLog: [] };
+export const DEFAULT_SYNC_STATE: SyncState = { records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {}, syncLog: [], listMappings: [] };
 
 const FILE_NAME = "sync-state.json";
 

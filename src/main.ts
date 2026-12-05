@@ -180,9 +180,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	async saveSettings() {
-		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, ...config } = this.settings;
+		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, ...config } = this.settings;
 		// State first: if we stop between the two writes, the records are saved and data.json still holds a stale copy that the next load ignores.
-		await this.syncStateStore.save({ records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog });
+		await this.syncStateStore.save({ records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings });
 		await this.saveData(config);
 		this.savedJson = JSON.stringify(this.settings);
 	}
@@ -526,12 +526,12 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	/**
 	 * Copy one of the two JSON files the plugin writes, from memory, to the clipboard.
 	 * "settings" is what data.json holds (the keychain entry names, never a secret).
-	 * "state" is what sync-state.json holds: the links, the ignored IDs, the pending questions and the log.
+	 * "state" is what sync-state.json holds: the links, the ignored IDs, the pending questions, the log and the list mappings.
 	 * secrets.json is never offered.
 	 */
 	async copyJson(which: "settings" | "state") {
-		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, ...config } = this.settings;
-		const data = which === "settings" ? config : { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog };
+		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, ...config } = this.settings;
+		const data = which === "settings" ? config : { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings };
 		await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
 		new Notice(t(which === "settings" ? "notice.copiedSettingsJson" : "notice.copiedStateJson"));
 	}
