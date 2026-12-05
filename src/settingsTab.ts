@@ -16,7 +16,8 @@ export class SettingsTab extends PluginSettingTab {
 	display(): void {
 		const { containerEl } = this;
 		// Many buttons rebuild the whole screen. Emptying it scrolls to the top, so put it back.
-		const scrollTop = containerEl.scrollTop;
+		const scroller = this.scrollParent();
+		const scrollTop = scroller.scrollTop;
 		containerEl.empty();
 		this.accountSection(containerEl);
 		this.syncSection(containerEl);
@@ -24,7 +25,16 @@ export class SettingsTab extends PluginSettingTab {
 		this.behaviourSection(containerEl);
 		this.taskNotesSection(containerEl);
 		this.advancedSection(containerEl);
-		containerEl.scrollTop = scrollTop;
+		scroller.scrollTop = scrollTop;
+	}
+
+	/** The element that scrolls the settings. It is an ancestor of containerEl, not containerEl itself. */
+	private scrollParent(): HTMLElement {
+		for (let e: HTMLElement | null = this.containerEl; e; e = e.parentElement) {
+			const y = getComputedStyle(e).overflowY;
+			if ((y === "auto" || y === "scroll") && e.scrollHeight > e.clientHeight) return e;
+		}
+		return this.containerEl;
 	}
 
 	private get s() {
