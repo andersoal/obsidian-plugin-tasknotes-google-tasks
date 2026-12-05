@@ -265,7 +265,19 @@ export class SettingsTab extends PluginSettingTab {
 			.addToggle((t) => t.setValue(this.s.propagateDeletions).onChange(async (v) => {
 				this.s.propagateDeletions = v;
 				await this.save();
+				this.display();
 			}));
+		if (this.s.propagateDeletions) new Setting(el)
+			.setName("When a synced note is deleted in Obsidian")
+			.setDesc("Delete its Google task, or mark it completed so it stays in Google's completed list. A completed task is never re-imported. Either way, the deletion safety net applies.")
+			.addDropdown((d) => d
+				.addOption("delete", "Delete the Google task")
+				.addOption("complete", "Complete the Google task")
+				.setValue(this.s.remoteDeleteAction)
+				.onChange(async (v) => {
+					this.s.remoteDeleteAction = v as typeof this.s.remoteDeleteAction;
+					await this.save();
+				}));
 		new Setting(el)
 			.setName("Include completed tasks when linking")
 			.setDesc("Also import completed Google tasks, and export completed task notes, that have never been synced.")
