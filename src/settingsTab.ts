@@ -246,13 +246,6 @@ export class SettingsTab extends PluginSettingTab {
 				await this.save();
 			}));
 		new Setting(el)
-			.setName("Link subtasks to their parent")
-			.setDesc("One-way, Obsidian-only: when a Google subtask is pulled or created and its parent is already linked, add a wikilink to the parent's note in the Projects property, so TaskNotes shows it as a subtask. Only ever adds a link, never removes one, and never writes anything back to Google — a subtask you link locally before it has a Google task stays Obsidian-only; it syncs as its own independent task. Turning this off only stops new wikilinks from being added here: it has no effect on Google's own parent/child data, which this plugin never changes either way.")
-			.addToggle((t) => t.setValue(this.s.linkSubtasksToParent).onChange(async (v) => {
-				this.s.linkSubtasksToParent = v;
-				await this.save();
-			}));
-		new Setting(el)
 			.setName("When both sides changed")
 			.setDesc("If a task was edited in Obsidian and in Google since the last sync, which version is kept. The other side's edits are overwritten.")
 			.addDropdown((d) => d
@@ -284,6 +277,18 @@ export class SettingsTab extends PluginSettingTab {
 	/** Each option marked "(Google's default)" is what Google itself does, and is the default here too. */
 	private subtasksSection(el: HTMLElement) {
 		new Setting(el).setName("Subtasks").setHeading();
+		new Setting(el)
+			.setName("Subtask links")
+			.setDesc("TaskNotes shows a task as a subtask when its Projects property links to the parent task's note. Google → Obsidian: a Google subtask's note gets that link; links are only ever added, and nothing goes back to Google. Both ways: also, the first link to a synced task in the same list makes it the parent in Google, removing it moves the task to the top level, and a nesting change in Google updates the links. Google's existing nesting is adopted the first time, never overwritten. Google allows one level, so deeper or cross-list links stay Obsidian-only. The link mode never changes Google's nesting by itself otherwise: only the options below do, and only if you pick one that isn't Google's default.")
+			.addDropdown((d) => d
+				.addOption("off", "Off")
+				.addOption("fromGoogle", "Google → Obsidian")
+				.addOption("both", "Both ways")
+				.setValue(this.s.subtaskLinkMode)
+				.onChange(async (v) => {
+					this.s.subtaskLinkMode = v as typeof this.s.subtaskLinkMode;
+					await this.save();
+				}));
 		new Setting(el)
 			.setName("Completing a parent that has open subtasks")
 			.setDesc("Google completes a parent's subtasks along with it, and won't reopen a subtask while its parent is completed. Applies when you complete the parent in Obsidian.")

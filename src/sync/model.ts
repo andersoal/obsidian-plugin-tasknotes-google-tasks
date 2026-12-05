@@ -27,6 +27,12 @@ export interface SyncRecord {
 	path: string;
 	/** Fingerprint of the fields as they were after the last sync. */
 	fingerprint: string;
+	/**
+	 * Google parent task ID after the last sync, or null for top level; only
+	 * tracked with subtask links "Both ways". Kept out of the fingerprint, so a
+	 * parent change never counts as an edit to the task's fields.
+	 */
+	parent?: string | null;
 }
 
 export type Side = "local" | "remote";
@@ -314,6 +320,43 @@ export function wikilinkTo(path: string): string {
 export function withParentLink(existing: string[], link: string | null): string[] {
 	if (!link || existing.includes(link)) return existing;
 	return [...existing, link];
+}
+
+/** Off, Google → Obsidian only (add a projects link for a Google parent), or both ways. */
+export type SubtaskLinkMode = "off" | "fromGoogle" | "both";
+
+/** The link target of a `[[wikilink]]` entry (no alias or heading), or null for anything else. */
+export function linkpathOf(entry: string): string | null {
+	const m = /^\s*\[\[([^\]|#]+)/.exec(entry);
+	return m ? m[1].trim() : null;
+}
+
+/**
+ * The Google parent a task's note asks for. `candidates` are the Google IDs of
+ * synced tasks its projects links point to that can be its parent, in order.
+ * The current parent is kept while it's still linked; otherwise the first.
+ */
+export function wantedParent(candidates: string[], current: string | null): string | null {
+	if (current && candidates.includes(current)) return current;
+	return candidates[0] ?? null;
+}
+
+/**
+ * The parent to set in Google (null = top level), or undefined to leave
+ * Google's alone. `last` undefined means it was never tracked: Google's
+ * nesting is adopted, never overwritten. When both sides changed, Google wins
+ * unless the policy says Obsidian: a move doesn't update a task's modified
+ * time, so "newest" can't tell which change came later.
+ */
+export function parentChange(
+	wanted: string | null,
+	remote: string | null,
+	last: string | null | undefined,
+	policy: ConflictPolicy,
+): string | null | undefined {
+	if (last === undefined || wanted === remote || wanted === last) return undefined;
+	if (remote !== last && policy !== "obsidian") return undefined;
+	return wanted;
 }
 
 // ---- Filenames -------------------------------------------------------------

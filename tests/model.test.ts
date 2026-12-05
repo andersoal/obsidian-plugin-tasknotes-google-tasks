@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+	linkpathOf,
+	parentChange,
+	wantedParent,
 	parentAction,
 	PendingSubtaskDecision,
 	subtasksOf,
@@ -224,4 +227,28 @@ test("parentAction uses the setting, holds and records a question for ask, then 
 	assert.equal(parentAction("ask", pending, "p", "complete", "P"), "unnest");
 	assert.equal(parentAction("ask", pending, "p", "delete", "P"), "hold", "an answer for completing doesn't apply to deleting");
 	assert.deepEqual(pending.p, { kind: "delete", title: "P" });
+});
+
+test("linkpathOf reads the target of a wikilink entry only", () => {
+	assert.equal(linkpathOf("[[Buy milk]]"), "Buy milk");
+	assert.equal(linkpathOf("[[Tasks/Buy milk|milk]]"), "Tasks/Buy milk");
+	assert.equal(linkpathOf("[[Buy milk#Notes]]"), "Buy milk");
+	assert.equal(linkpathOf("plain text"), null);
+});
+
+test("wantedParent keeps a still-linked current parent, else takes the first", () => {
+	assert.equal(wantedParent(["a", "b"], "b"), "b");
+	assert.equal(wantedParent(["a", "b"], "c"), "a");
+	assert.equal(wantedParent([], "c"), null);
+});
+
+test("parentChange: first sight adopts Google, one-sided changes flow, conflicts follow the policy", () => {
+	assert.equal(parentChange("a", null, undefined, "newest"), undefined, "never tracked: never overwrite Google");
+	assert.equal(parentChange("a", "a", "b", "newest"), undefined, "already matches");
+	assert.equal(parentChange("a", null, null, "newest"), "a", "linked in Obsidian");
+	assert.equal(parentChange(null, "a", "a", "newest"), null, "link removed in Obsidian: to top level");
+	assert.equal(parentChange("a", "b", "a", "newest"), undefined, "only Google changed");
+	assert.equal(parentChange("c", "b", "a", "newest"), undefined, "both changed: Google wins under newest");
+	assert.equal(parentChange("c", "b", "a", "google"), undefined);
+	assert.equal(parentChange("c", "b", "a", "obsidian"), "c");
 });
