@@ -34,6 +34,8 @@ export interface SyncSummary {
 	deletedLocal: number;
 	deletedRemote: number;
 	errors: string[];
+	/** One readable line per change this run made, for the sync log. */
+	events: string[];
 }
 
 /** Refuse to delete more than this share of linked tasks in one run (guards against an unindexed vault). */
@@ -78,7 +80,7 @@ export class SyncEngine {
 	async run(): Promise<SyncSummary> {
 		this.linkedThisRun = new Set();
 		this.pulledThisRun = new Set();
-		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, errors: [] };
+		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, errors: [], events: [] };
 		this.cfg = resolveConfig(this.app, this.settings);
 		this.repo = new TaskNoteRepository(this.app, this.cfg, this.settings.idProperty, this.settings.listIdProperty);
 
@@ -248,6 +250,11 @@ export class SyncEngine {
 		rec.parent = remoteParent;
 	}
 
+	private event(line: string) {
+		this.summary.events.push(line);
+		this.log(line);
+	}
+
 	private async guard(label: string, fn: () => Promise<void>) {
 		try {
 			await fn();
@@ -342,7 +349,7 @@ export class SyncEngine {
 			this.recordLink(taskId, listId, local.file.path, lf);
 			if (completeAction && !held) delete pending[id];
 			this.summary.pushed++;
-			this.log(held ? `→ ${lf.title} (completion held back: open subtasks)` : `→ ${lf.title}`);
+			this.event(held ? `Updated in Google, completion held back for open subtasks: ${lf.title}` : lf.context !== r.context ? `Updated in Google and moved to @${lf.context}: ${lf.title}` : `Updated in Google: ${lf.title}`);
 		} else if (decision.kind === "pull") {
 			const dateTarget = dateTargets(this.settings.dateMapping, !!local.due, !!local.scheduled, rf.date);
 			const previousContext = pickMappedContext(local.contexts, mappedContexts);
@@ -352,7 +359,7 @@ export class SyncEngine {
 			this.recordLink(id, r.listId, file.path, rf);
 			this.pulledThisRun.add(id);
 			this.summary.pulled++;
-			this.log(`← ${rf.title}`);
+			this.event(`Updated in Obsidian: ${rf.title}`);
 		} else {
 			if (local.listId !== r.listId) await this.repo.link(local.file, id, r.listId);
 			this.recordLink(id, r.listId, local.file.path, lf);
@@ -389,7 +396,7 @@ export class SyncEngine {
 		this.recordLink(created.id, listId, local.file.path, lf);
 		this.linkedThisRun.add(created.id);
 		this.summary.createdRemote++;
-		this.log(`+→ ${lf.title}`);
+		this.event(`Created in Google: ${lf.title}`);
 	}
 
 	private async createLocal(r: RemoteEntry) {
@@ -398,7 +405,7 @@ export class SyncEngine {
 		const file = await this.repo.create({ ...rf, googleTaskId: r.task.id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext: null, parentLink: this.parentLink(r.task.parent) }, this.settings.syncBody);
 		this.recordLink(r.task.id, r.listId, file.path, rf);
 		this.summary.createdLocal++;
-		this.log(`+← ${rf.title}`);
+		this.event(`Created in Obsidian: ${file.path}`);
 	}
 
 	private async applyDeletes(localDeletes: LocalTask[], remoteDeletes: RemoteEntry[]) {
@@ -417,9 +424,10 @@ export class SyncEngine {
 				if (this.settings.propagateDeletions) {
 					await this.repo.trash(local.file);
 					this.summary.deletedLocal++;
-					this.log(`✕← ${local.title}`);
+					this.event(`Deleted in Google, moved to Obsidian's trash: ${local.file.path}`);
 				} else {
 					await this.repo.unlink(local.file);
+					this.event(`Deleted in Google, unlinked: ${local.file.path}`);
 				}
 				delete this.settings.records[id];
 			});
@@ -441,9 +449,10 @@ export class SyncEngine {
 					}
 					await this.api.deleteTask(r.listId, r.task.id);
 					this.summary.deletedRemote++;
-					this.log(`✕→ ${r.task.title}`);
+					this.event(`Deleted in Obsidian, deleted in Google: ${r.task.title}`);
 				} else {
 					this.settings.ignoredRemoteIds.push(r.task.id);
+					this.event(`Deleted in Obsidian, unlinked in Google: ${r.task.title}`);
 				}
 				delete this.settings.records[r.task.id];
 			});

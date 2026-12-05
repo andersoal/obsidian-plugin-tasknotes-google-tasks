@@ -1,5 +1,5 @@
 import type { TokenSet } from "./google/auth";
-import type { ConflictPolicy, DateMapping, ParentAction, PendingSubtaskDecision, SubtaskLinkMode, SyncRecord } from "./sync/model";
+import type { ConflictPolicy, DateMapping, ParentAction, PendingSubtaskDecision, SubtaskLinkMode, SyncLogEntry, SyncRecord } from "./sync/model";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
 export interface ListMapping {
@@ -84,6 +84,8 @@ export interface PluginSettings {
 	ignoredRemoteIds: string[];
 	/** Saved in sync-state.json. */
 	pendingSubtaskDecisions: Record<string, PendingSubtaskDecision>;
+	/** What recent syncs did; saved in sync-state.json. */
+	syncLog: SyncLogEntry[];
 }
 
 export const DEFAULT_SETTINGS: PluginSettings = {
@@ -139,4 +141,5 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	records: {},
 	ignoredRemoteIds: [],
 	pendingSubtaskDecisions: {},
+	syncLog: [],
 };
