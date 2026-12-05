@@ -315,15 +315,20 @@ export class SettingsTab extends PluginSettingTab {
 		const planned = this.s.listsToCreate;
 		new Setting(el)
 			.setName("Lists to create")
-			.setDesc("Name a new Google list and the context it maps to. The list name can differ from the context. The sync creates them if the setting above is on. The button creates them now.")
+			.setDesc("Same order as the lists above: the Google list name on the left, the TaskNotes context (the value of the note's contexts property) on the right. The two names can differ. The sync creates these lists if the setting above is on. The button creates them now.")
 			.addButton((b) => b.setButtonText("Create now").setDisabled(!this.secrets.tokens || planned.length === 0).onClick(async () => {
 				await this.plugin.createPlannedLists();
 				this.display();
 			}));
 		for (const [i, p] of planned.entries()) {
+			const title = p.title.trim() || p.context;
 			new Setting(el).setClass("tngt-indent")
-				.setName(p.title.trim() || p.context)
-				.setDesc(`Context: ${p.context}`)
+				.setName(title)
+				.setDesc(`Will create the Google list “${title}” and map it to the context “${p.context}”.`)
+				.addText((t) => t.setPlaceholder("context").setValue(p.context).onChange(async (v) => {
+					p.context = v.trim().replace(/^@/, "");
+					await this.save();
+				}))
 				.addButton((b) => b.setButtonText("Remove").onClick(async () => {
 					planned.splice(i, 1);
 					await this.save();
@@ -331,8 +336,10 @@ export class SettingsTab extends PluginSettingTab {
 				}));
 		}
 		new Setting(el).setClass("tngt-indent")
-			.addText((t) => t.setPlaceholder("Context, for example work").setValue(this.newPlan.context).onChange((v) => { this.newPlan.context = v; }))
-			.addText((t) => t.setPlaceholder("Google list name, for example Trabalho").setValue(this.newPlan.title).onChange((v) => { this.newPlan.title = v; }))
+			.setName("New list")
+			.setDesc("Left: the name of the Google list to create. Right: the TaskNotes context for it.")
+			.addText((t) => t.setPlaceholder("Google list name").setValue(this.newPlan.title).onChange((v) => { this.newPlan.title = v; }))
+			.addText((t) => t.setPlaceholder("context").setValue(this.newPlan.context).onChange((v) => { this.newPlan.context = v; }))
 			.addButton((b) => b.setButtonText("Add").onClick(async () => {
 				const context = normaliseContext(this.newPlan.context);
 				if (!context) return void new Notice("Give the context a name.");
