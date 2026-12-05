@@ -6,7 +6,8 @@ import { DEFAULT_SETTINGS, TaskNotesFallback } from "./settings";
 import { getTaskNotesSettings, resolveConfig } from "./tasknotes/config";
 import { TaskNoteRepository } from "./tasknotes/repository";
 import { SyncLogModal } from "./syncLogModal";
-import { SYNC_LOG_LIMIT } from "./sync/model";
+import { MAX_LISTS_PER_SYNC } from "./sync/lists";
+import { normaliseContext, SYNC_LOG_LIMIT } from "./sync/model";
 
 export class SettingsTab extends PluginSettingTab {
 	constructor(app: App, private plugin: TaskNotesGoogleTasksPlugin) {
@@ -258,6 +259,7 @@ export class SettingsTab extends PluginSettingTab {
 		if (this.s.listMappings.length === 0) {
 			el.createEl("p", { cls: "tngt-empty", text: "No lists yet. Sign in, then refresh or sync." });
 		}
+		this.listCreation(el);
 
 		const counts = new Map<string, number>();
 		for (const m of this.s.listMappings) {
@@ -298,22 +300,55 @@ export class SettingsTab extends PluginSettingTab {
 		this.unmappedContexts(el);
 	}
 
+	private newPlan = { context: "", title: "" };
+
+	/** Automatic creation, and the lists planned for creation. A list can have another name than its context. */
+	private listCreation(el: HTMLElement) {
+		new Setting(el)
+			.setName("Create missing lists automatically")
+			.setDesc(`Off by default. When on, each sync creates a Google list for every planned list below, and for every context on your notes that has no list, named like the context. It creates at most ${MAX_LISTS_PER_SYNC} per sync. A typo in a context creates a stray list, and the plugin never deletes lists.`)
+			.addToggle((t) => t.setValue(this.s.createListsAutomatically).onChange(async (v) => {
+				this.s.createListsAutomatically = v;
+				await this.save();
+			}));
+		const planned = this.s.listsToCreate;
+		new Setting(el)
+			.setName("Lists to create")
+			.setDesc("Name a new Google list and the context it maps to. The list name can differ from the context. The sync creates them if the setting above is on. The button creates them now.")
+			.addButton((b) => b.setButtonText("Create now").setDisabled(!this.secrets.tokens || planned.length === 0).onClick(async () => {
+				await this.plugin.createPlannedLists();
+				this.display();
+			}));
+		for (const [i, p] of planned.entries()) {
+			new Setting(el).setClass("tngt-indent")
+				.setName(p.title.trim() || p.context)
+				.setDesc(`Context: ${p.context}`)
+				.addButton((b) => b.setButtonText("Remove").onClick(async () => {
+					planned.splice(i, 1);
+					await this.save();
+					this.display();
+				}));
+		}
+		new Setting(el).setClass("tngt-indent")
+			.addText((t) => t.setPlaceholder("Context, for example work").setValue(this.newPlan.context).onChange((v) => { this.newPlan.context = v; }))
+			.addText((t) => t.setPlaceholder("Google list name, for example Trabalho").setValue(this.newPlan.title).onChange((v) => { this.newPlan.title = v; }))
+			.addButton((b) => b.setButtonText("Add").onClick(async () => {
+				const context = normaliseContext(this.newPlan.context);
+				if (!context) return void new Notice("Give the context a name.");
+				if (planned.some((p) => normaliseContext(p.context) === context)) return void new Notice(`The context "${context}" is already planned.`);
+				planned.push({ context, title: this.newPlan.title.trim() });
+				this.newPlan = { context: "", title: "" };
+				await this.save();
+				this.display();
+			}));
+	}
+
 	/** Contexts used in the vault that no list maps to, with a button to create a matching list. */
 	private unmappedContexts(el: HTMLElement) {
 		const cfg = resolveConfig(this.app, this.s);
 		const repo = new TaskNoteRepository(this.app, cfg, this.s.idProperty, this.s.listIdProperty, this.s.linksProperty);
 		const mapped = new Set(this.s.listMappings.filter((m) => m.enabled).map((m) => m.context.trim()));
-		const used = new Set<string>();
-		for (const file of this.app.vault.getMarkdownFiles()) {
-			const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
-			if (!repo.isTaskFrontmatter(fm)) continue;
-			const raw = fm?.[cfg.fields.contexts];
-			const list = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : [];
-			for (const c of list) {
-				const n = String(c).trim().replace(/^@/, "");
-				if (n && !mapped.has(n)) used.add(n);
-			}
-		}
+		const used = new Set([...repo.usedContexts()].filter((c) => !mapped.has(c)));
 		if (used.size === 0) return;
 		new Setting(el)
 			.setName("Contexts without a list")

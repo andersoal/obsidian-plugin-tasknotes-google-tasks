@@ -98,6 +98,22 @@ export class TaskNoteRepository {
 		return newSynced;
 	}
 
+	/** Every context used by a task note, without "@". Read from the metadata cache, so it is cheap. */
+	usedContexts(): Set<string> {
+		const out = new Set<string>();
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+			if (!this.isTaskFrontmatter(fm)) continue;
+			const raw = fm?.[this.cfg.fields.contexts];
+			const list = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : [];
+			for (const c of list) {
+				const n = String(c).trim().replace(/^@/, "");
+				if (n) out.add(n);
+			}
+		}
+		return out;
+	}
+
 	isTaskFrontmatter(fm: Record<string, unknown> | undefined): boolean {
 		if (!fm) return false;
 		const id = this.cfg.identification;

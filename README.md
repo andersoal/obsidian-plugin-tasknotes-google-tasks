@@ -76,6 +76,9 @@ Rules:
 
 - An enabled list must have a context, and a context can be used by only one list. Problems are shown in orange.
 - Under **Contexts without a list**, you'll see every context used by your task notes that no list maps to. Click **Create list in Google** to create a list with the same name and map it in one step.
+- To create a list whose name differs from its context, use **Lists to create**. Type the context (for example `work`) and the Google list name (for example `Trabalho`), and click **Add**. **Create now** creates the lists and maps each one to its context. The command **Create planned Google Tasks lists** does the same from the command palette.
+- **Create missing lists automatically** is off by default. When on, each sync creates the planned lists and a list for every context on your notes that has none, named like the context. It creates at most 3 lists per sync. The plugin never deletes lists. A typo in a context creates a stray list, so turn this on only if a script or another tool writes your contexts.
+- The plugin never creates a list when a Google list with that title already exists. It writes a line in the sync log. Map the existing list to the context instead.
 - A Google task can only be in one list. If a task note has several mapped contexts, the **first** one in its `contexts` list decides where the task goes, and the others stay on the note untouched. For example, `contexts: [home, school]` puts the task in the `home` list.
 - Task notes with no mapped context are not synced.
 - Lists that are turned off, or that have no context, are never touched.
@@ -214,6 +217,7 @@ Every setting, its default, and where to read more. The settings screen groups t
 | Google account | Secrets storage | secrets.json (file, syncs) | [Setting up Google access](#setting-up-google-access) |
 | Google account | Sign-in tokens | Keychain (this device) (Keychain only) | [Setting up Google access](#setting-up-google-access) |
 | Google account | Sign-in entry name | google-tasks-tokens (Keychain only) | [Setting up Google access](#setting-up-google-access) |
+| Lists and contexts | Create missing lists automatically | Off | [Mapping lists to contexts](#mapping-lists-to-contexts) |
 | Sync | Sync automatically | On | [Syncing](#syncing) |
 | Sync | Sync interval (minutes) | 5 | [Syncing](#syncing) |
 | Sync | Sync when tasks change | On | [Syncing](#syncing) |

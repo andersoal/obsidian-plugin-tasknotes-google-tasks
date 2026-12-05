@@ -13,6 +13,13 @@ export interface ListMapping {
 	present: boolean;
 }
 
+/** A Google list to create, and the context it will map to. The title may differ from the context name. */
+export interface PlannedList {
+	context: string;
+	/** Name of the new Google list. Blank means the context name. */
+	title: string;
+}
+
 /** Overrides for TaskNotes settings; used when TaskNotes' own settings can't be read. */
 export interface TaskNotesFallback {
 	tasksFolder: string;
@@ -55,6 +62,10 @@ export interface PluginSettings {
 	tokensLocation: TokensLocation;
 
 	listMappings: ListMapping[];
+	/** Create a Google list for each context that has none. Off by default: a typo in a context would create a stray list. */
+	createListsAutomatically: boolean;
+	/** Lists to create, each with the context it maps to. Created on the next sync if the setting above is on, or by the "Create planned Google lists" command. */
+	listsToCreate: PlannedList[];
 
 	/** Read folder, tag, field names and statuses from the installed TaskNotes plugin. */
 	useTaskNotesSettings: boolean;
@@ -115,6 +126,8 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	tokensLocation: "keychain",
 
 	listMappings: [],
+	createListsAutomatically: false,
+	listsToCreate: [],
 
 	useTaskNotesSettings: true,
 	fallback: {

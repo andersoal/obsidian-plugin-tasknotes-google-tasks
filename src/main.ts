@@ -63,6 +63,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 
 		this.addRibbonIcon("refresh-cw", "Sync with Google Tasks", () => void this.sync(true));
 		this.addCommand({ id: "sync", name: "Sync with Google Tasks", callback: () => void this.sync(true) });
+		this.addCommand({ id: "create-planned-lists", name: "Create planned Google Tasks lists", callback: () => void this.createPlannedLists() });
 		this.addCommand({ id: "refresh-lists", name: "Refresh Google Tasks lists", callback: () => void this.refreshLists() });
 		this.addCommand({ id: "sign-in", name: "Sign in to Google", callback: () => void this.signIn() });
 		this.addCommand({ id: "sync-only-here", name: "Sync automatically only on this computer", callback: () => {
@@ -331,6 +332,21 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		if (this.secrets.tokens) await revoke(this.secrets.tokens).catch(() => {});
 		this.secrets.tokens = null;
 		await this.saveSecrets();
+	}
+
+	/** Create the lists under "Lists to create" now, with no limit and whatever the automatic setting says. */
+	async createPlannedLists() {
+		if (!this.secrets.tokens) return void new Notice("Sign in to Google first.");
+		try {
+			const engine = new SyncEngine(this.app, this.api, this.settings, (m) => console.debug(`[tasknotes-google-tasks] ${m}`));
+			await engine.refreshLists();
+			const { created, errors } = await engine.createLists([], Infinity);
+			await this.saveSettings();
+			for (const e of errors) new Notice(e, 10_000);
+			new Notice(created.length ? `Created Google Tasks list(s): ${created.join(", ")}.` : errors.length ? "No list was created." : "No lists to create.");
+		} catch (e) {
+			new Notice(`Could not create lists: ${errorMessage(e)}`, 10_000);
+		}
 	}
 
 	async refreshLists() {
