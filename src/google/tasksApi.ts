@@ -20,6 +20,8 @@ export interface GoogleTask {
 	completed?: string;
 	updated: string;
 	parent?: string;
+	/** Sort key among siblings; compare as strings. */
+	position?: string;
 	deleted?: boolean;
 	hidden?: boolean;
 	etag?: string;
@@ -110,6 +112,14 @@ export class TasksApi {
 
 	async patchTask(listId: string, taskId: string, task: TaskWrite): Promise<GoogleTask> {
 		return this.call("PATCH", `/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}`, undefined, task);
+	}
+
+	/** Reorder a task among its siblings: right after `previous`, or first if null. `parent` must be its current parent, or the move would un-nest it. */
+	async reorderTask(listId: string, taskId: string, previous: string | null, parent: string | undefined): Promise<GoogleTask> {
+		return this.call("POST", `/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}/move`, {
+			...(previous ? { previous } : {}),
+			...(parent ? { parent } : {}),
+		});
 	}
 
 	async deleteTask(listId: string, taskId: string): Promise<void> {

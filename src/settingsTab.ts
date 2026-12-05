@@ -260,6 +260,13 @@ export class SettingsTab extends PluginSettingTab {
 					await this.save();
 				}));
 		new Setting(el)
+			.setName("Order tasks in Google by priority")
+			.setDesc("Sort each synced list in Google, and the subtasks under each parent, by TaskNotes priority (highest first), then by date (soonest first, undated last). Obsidian then owns the order: reordering by hand in Google is undone at the next sync. Completed tasks aren't moved, and tasks that exist only in Google stay at the bottom.")
+			.addToggle((t) => t.setValue(this.s.orderByPriority).onChange(async (v) => {
+				this.s.orderByPriority = v;
+				await this.save();
+			}));
+		new Setting(el)
 			.setName("Propagate deletions")
 			.setDesc("Deleting a synced task on one side deletes it on the other (notes go to Obsidian's trash). When off, the pair is simply unlinked.")
 			.addToggle((t) => t.setValue(this.s.propagateDeletions).onChange(async (v) => {

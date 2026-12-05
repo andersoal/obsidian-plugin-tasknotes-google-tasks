@@ -69,6 +69,8 @@ export interface PluginSettings {
 	subtaskLinkMode: SubtaskLinkMode;
 	/** Which side wins when both changed since the last sync. */
 	conflictPolicy: ConflictPolicy;
+	/** Sort each Google list (and each parent's subtasks) by TaskNotes priority, then date. Obsidian owns the order. */
+	orderByPriority: boolean;
 	propagateDeletions: boolean;
 	/** With propagateDeletions on, what deleting a synced note does to its Google task. */
 	remoteDeleteAction: "delete" | "complete";
@@ -136,6 +138,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	syncBody: true,
 	subtaskLinkMode: "fromGoogle",
 	conflictPolicy: "newest",
+	orderByPriority: false,
 	propagateDeletions: true,
 	remoteDeleteAction: "delete",
 	includeCompletedOnLink: false,

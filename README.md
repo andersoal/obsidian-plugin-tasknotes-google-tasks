@@ -158,6 +158,7 @@ With **Ask me**, the completion or deletion waits, and a window asks once. Reope
 ### Other options
 
 - **Google Tasks date**: which TaskNotes date maps to the task's date in Google (see below).
+- **Order tasks in Google by priority** (off by default): sorts each synced list in Google, and the subtasks under each parent, by TaskNotes priority (using TaskNotes' own priority weights), then by date, soonest first. Once on, Obsidian owns the order, so reordering by hand in Google is undone at the next sync. Completed tasks aren't moved, and tasks that exist only in Google stay at the bottom. Only tasks that are out of place are moved.
 - **Sync note body**: turn this off to sync only the title, status and date. The marker line is still maintained.
 - **Include completed tasks when linking**: by default, completed tasks that have never been synced are skipped in both directions, so your Google history doesn't flood the vault.
 - **Use TaskNotes settings**: reads the tasks folder, task tag or property, property names and statuses from TaskNotes. Turn it off to set them yourself.
