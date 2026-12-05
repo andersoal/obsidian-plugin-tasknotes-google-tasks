@@ -1,4 +1,4 @@
-import { Menu, Notice, Platform, Plugin, setIcon, TAbstractFile, TFile } from "obsidian";
+import { getLanguage, Menu, Notice, Platform, Plugin, setIcon, TAbstractFile, TFile } from "obsidian";
 import { refresh, revoke, signIn } from "./google/auth";
 import { SignInCancelledError, SignInEndedError } from "./google/authErrors";
 import { mergeLegacySecrets, mergeLegacyState, splitLegacyData } from "./migration";
@@ -540,7 +540,10 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	applyLocale() {
 		const tn = (this.app as unknown as { plugins?: { plugins?: Record<string, any> } }).plugins?.plugins?.tasknotes;
 		const taskNotes: string | undefined = tn?.i18n?.getCurrentLocale?.() ?? tn?.settings?.uiLanguage;
-		setLocale(resolveLocale(this.settings.uiLanguage, taskNotes, [...(navigator.languages ?? []), navigator.language], AVAILABLE_LOCALES));
+		// "System default" means the Obsidian language, as in TaskNotes. The browser languages are only a fallback.
+		let obsidian = "";
+		try { obsidian = getLanguage(); } catch { /* an Obsidian older than 1.8 has no getLanguage */ }
+		setLocale(resolveLocale(this.settings.uiLanguage, taskNotes, obsidian ? [obsidian] : [...(navigator.languages ?? []), navigator.language], AVAILABLE_LOCALES));
 	}
 
 	refreshStatusBar() {

@@ -1,7 +1,7 @@
 /**
  * Which language the plugin shows. No Obsidian imports, so tests can run it.
  * It follows the TaskNotes design: the same language codes ("pt" is Brazilian Portuguese),
- * a "system" choice read from the browser languages, and English when a language is unknown.
+ * a "system" choice that means the Obsidian language (the caller passes it as `preferences`), and English when a language is unknown.
  */
 
 /** Native names, as TaskNotes shows them. Only the languages this plugin ships appear in the picker. */
@@ -17,7 +17,7 @@ export function normalizeLocale(locale: string): string {
 	return locale.toLowerCase().replace(/_/g, "-").split("-")[0];
 }
 
-/** The first browser language that this plugin ships, else English. */
+/** The first of `preferences` that this plugin ships, else English. */
 export function systemLocale(preferences: readonly (string | undefined)[], available: readonly string[]): string {
 	for (const p of preferences) {
 		if (!p) continue;

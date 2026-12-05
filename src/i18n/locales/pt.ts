@@ -284,7 +284,7 @@ export const pt: Record<keyof typeof en, string> = {
 	"log.empty": "Nenhuma sincronização mudou algo ainda.",
 	"log.error": "Erro: {error}",
 	"language.name": "Idioma da Interface",
-	"language.desc": "Igual ao TaskNotes segue o idioma que você escolheu no TaskNotes. O texto desta tela muda na hora. Os nomes dos comandos mudam depois que você recarregar o plugin.",
+	"language.desc": "Igual ao TaskNotes segue o idioma que você escolheu no TaskNotes. Padrão do sistema segue o idioma do Obsidian. O texto desta tela muda na hora. Os nomes dos comandos mudam depois que você recarregar o plugin.",
 	"language.tasknotes": "Igual ao TaskNotes",
 	"language.system": "Padrão do sistema",
 };

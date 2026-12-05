@@ -286,7 +286,7 @@ export const en = {
 	"log.empty": "No sync has changed anything yet.",
 	"log.error": "Error: {error}",
 	"language.name": "Interface language",
-	"language.desc": "Same as TaskNotes follows the language you chose in TaskNotes. The text on this screen changes at once. Command names change after you reload the plugin.",
+	"language.desc": "Same as TaskNotes follows the language you chose in TaskNotes. System default follows the Obsidian language. The text on this screen changes at once. Command names change after you reload the plugin.",
 	"language.tasknotes": "Same as TaskNotes",
 	"language.system": "System default",
 } as const;
