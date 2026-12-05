@@ -71,6 +71,10 @@ export interface PluginSettings {
 	conflictPolicy: ConflictPolicy;
 	/** Sort each Google list (and each parent's subtasks) by TaskNotes priority, then date. Obsidian owns the order. */
 	orderByPriority: boolean;
+	/** Heading titles (comma-separated) whose sections are left out of the notes sent to Google, e.g. headings a daily-note plugin adds. */
+	excludeHeadings: string;
+	/** If set, only this section (first match, any heading level) is sent to Google; the rest of the note stays local-only. Takes priority over excludeHeadings. */
+	sectionHeading: string;
 	propagateDeletions: boolean;
 	/** With propagateDeletions on, what deleting a synced note does to its Google task. */
 	remoteDeleteAction: "delete" | "complete";
@@ -139,6 +143,8 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	subtaskLinkMode: "fromGoogle",
 	conflictPolicy: "newest",
 	orderByPriority: false,
+	excludeHeadings: "",
+	sectionHeading: "",
 	propagateDeletions: true,
 	remoteDeleteAction: "delete",
 	includeCompletedOnLink: false,
