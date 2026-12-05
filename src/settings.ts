@@ -1,5 +1,5 @@
 import type { TokenSet } from "./google/auth";
-import type { ConflictPolicy, DateMapping, ParentAction, PendingSubtaskDecision, SubtaskLinkMode, SyncRecord } from "./sync/model";
+import type { ConflictPolicy, DateMapping, ParentAction, PendingSubtaskDecision, SubtaskLinkMode, SyncLogEntry, SyncRecord } from "./sync/model";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
 export interface ListMapping {
@@ -68,6 +68,8 @@ export interface PluginSettings {
 	/** Which side wins when both changed since the last sync. */
 	conflictPolicy: ConflictPolicy;
 	propagateDeletions: boolean;
+	/** With propagateDeletions on, what deleting a synced note does to its Google task. */
+	remoteDeleteAction: "delete" | "complete";
 	/** Link already-completed tasks that have never been synced (both directions). */
 	includeCompletedOnLink: boolean;
 
@@ -84,6 +86,8 @@ export interface PluginSettings {
 	ignoredRemoteIds: string[];
 	/** Saved in sync-state.json. */
 	pendingSubtaskDecisions: Record<string, PendingSubtaskDecision>;
+	/** What recent syncs did; saved in sync-state.json. */
+	syncLog: SyncLogEntry[];
 }
 
 export const DEFAULT_SETTINGS: PluginSettings = {
@@ -130,6 +134,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	subtaskLinkMode: "fromGoogle",
 	conflictPolicy: "newest",
 	propagateDeletions: true,
+	remoteDeleteAction: "delete",
 	includeCompletedOnLink: false,
 
 	parentCompleteAction: "google",
@@ -139,4 +144,5 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	records: {},
 	ignoredRemoteIds: [],
 	pendingSubtaskDecisions: {},
+	syncLog: [],
 };

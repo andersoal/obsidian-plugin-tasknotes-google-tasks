@@ -135,6 +135,8 @@ For each linked pair, the plugin remembers what both sides looked like after the
 
 With **Propagate deletions** on (the default), deleting a synced task on one side deletes it on the other. Deleted notes go to Obsidian's trash, so you can recover them. With it off, the pair is just unlinked.
 
+**When a synced note is deleted in Obsidian** can instead mark the Google task completed, so it stays in Google's completed list rather than disappearing. That task is never re-imported.
+
 As a safety net, a sync refuses to delete more than half of your linked tasks at once (above 5). This protects you if the vault wasn't fully indexed, or if a list was emptied by accident.
 
 ### Subtasks
@@ -159,6 +161,7 @@ With **Ask me**, the completion or deletion waits, and a window asks once. Reope
 - **Sync note body**: turn this off to sync only the title, status and date. The marker line is still maintained.
 - **Include completed tasks when linking**: by default, completed tasks that have never been synced are skipped in both directions, so your Google history doesn't flood the vault.
 - **Use TaskNotes settings**: reads the tasks folder, task tag or property, property names and statuses from TaskNotes. Turn it off to set them yourself.
+- **Sync log** (or the **Show sync log** command): lists what the last 50 syncs that changed something did, task by task, plus any errors. It's kept in `sync-state.json`, and a sync that changes nothing adds no entry, so it doesn't cause extra file writes.
 - **Reset sync state**: forgets the last-sync snapshot, keeping frontmatter links. Use it to get past the deletion safety net on purpose — a deletion it had blocked can go through on the next sync.
 
 ## Troubleshooting
