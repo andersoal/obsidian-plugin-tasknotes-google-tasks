@@ -213,7 +213,7 @@ Every setting, its default, and where to read more. The settings screen groups t
 | --- | --- | --- | --- |
 | Google account | Secrets storage | secrets.json (file, syncs) | [Setting up Google access](#setting-up-google-access) |
 | Google account | Sign-in tokens | Keychain (this device) (Keychain only) | [Setting up Google access](#setting-up-google-access) |
-| Google account | Sign-in entry name | tasknotes-google-tasks-tokens (Keychain only) | [Setting up Google access](#setting-up-google-access) |
+| Google account | Sign-in entry name | google-tasks-tokens (Keychain only) | [Setting up Google access](#setting-up-google-access) |
 | Sync | Sync automatically | On | [Syncing](#syncing) |
 | Sync | Sync interval (minutes) | 5 | [Syncing](#syncing) |
 | Sync | Sync when tasks change | On | [Syncing](#syncing) |

@@ -1,5 +1,5 @@
 import { App, Notice, PluginSettingTab, SecretComponent, Setting } from "obsidian";
-import { toSecretId } from "./keychainNames";
+import { DEFAULT_KEYCHAIN_NAMES, toSecretId } from "./keychainNames";
 import type TaskNotesGoogleTasksPlugin from "./main";
 import { errorMessage } from "./util";
 import { DEFAULT_SETTINGS, TaskNotesFallback } from "./settings";
@@ -119,14 +119,22 @@ export class SettingsTab extends PluginSettingTab {
 	/** Keychain mode: pick the client ID and secret entries, as in BRAT, and name the entry that holds the tokens. */
 	private keychainFields(el: HTMLElement) {
 		const n = this.s.keychainNames;
-		const picker = (name: string, desc: string, key: "clientId" | "clientSecret") =>
+		// The Link… dialog has no way to suggest a name, so the hint shows one to copy.
+		const hint = (what: string, suggestion: string) => createFragment((f) => {
+			f.appendText(`Pick or create the Keychain entry that holds your ${what}. Suggested name: `);
+			const code = f.createEl("code", { text: suggestion, cls: "tngt-copy", attr: { title: "Click to copy" } });
+			code.addEventListener("click", () => {
+				void navigator.clipboard.writeText(suggestion).then(() => new Notice(`Copied ${suggestion}`));
+			});
+		});
+		const picker = (name: string, desc: DocumentFragment, key: "clientId" | "clientSecret") =>
 			new Setting(el).setName(name).setDesc(desc).addComponent((c) =>
 				new SecretComponent(this.app, c).setValue(n[key]).onChange(async (id) => {
 					await this.plugin.setKeychainName(key, id ?? "");
 					this.display();
 				}));
-		picker("OAuth client ID", "Pick or create the Keychain entry that holds your client ID.", "clientId");
-		picker("OAuth client secret", "Pick or create the Keychain entry that holds your client secret.", "clientSecret");
+		picker("OAuth client ID", hint("client ID", DEFAULT_KEYCHAIN_NAMES.clientId), "clientId");
+		picker("OAuth client secret", hint("client secret", DEFAULT_KEYCHAIN_NAMES.clientSecret), "clientSecret");
 		const inFile = this.s.tokensLocation === "file";
 		new Setting(el)
 			.setName("Sign-in tokens")

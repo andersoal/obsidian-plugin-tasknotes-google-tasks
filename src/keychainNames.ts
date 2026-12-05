@@ -7,9 +7,9 @@ export interface KeychainNames {
 }
 
 export const DEFAULT_KEYCHAIN_NAMES: KeychainNames = {
-	clientId: "tasknotes-google-tasks-client-id",
-	clientSecret: "tasknotes-google-tasks-client-secret",
-	tokens: "tasknotes-google-tasks-tokens",
+	clientId: "google-tasks-client-id",
+	clientSecret: "google-tasks-client-secret",
+	tokens: "google-tasks-tokens",
 };
 
 /** Obsidian accepts lowercase letters, digits and dashes. Turn anything else into a dash. */
