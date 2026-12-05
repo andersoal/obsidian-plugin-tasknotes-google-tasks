@@ -1,4 +1,5 @@
-import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, SecretComponent, Setting } from "obsidian";
+import { DEFAULT_KEYCHAIN_NAMES, toSecretId } from "./keychainNames";
 import type TaskNotesGoogleTasksPlugin from "./main";
 import { errorMessage } from "./util";
 import { DEFAULT_SETTINGS, TaskNotesFallback } from "./settings";
@@ -14,6 +15,9 @@ export class SettingsTab extends PluginSettingTab {
 
 	display(): void {
 		const { containerEl } = this;
+		// Many buttons rebuild the whole screen. Emptying it scrolls to the top, so put it back.
+		const scroller = this.scrollParent();
+		const scrollTop = scroller.scrollTop;
 		containerEl.empty();
 		this.accountSection(containerEl);
 		this.syncSection(containerEl);
@@ -21,6 +25,16 @@ export class SettingsTab extends PluginSettingTab {
 		this.behaviourSection(containerEl);
 		this.taskNotesSection(containerEl);
 		this.advancedSection(containerEl);
+		scroller.scrollTop = scrollTop;
+	}
+
+	/** The element that scrolls the settings. It is an ancestor of containerEl, not containerEl itself. */
+	private scrollParent(): HTMLElement {
+		for (let e: HTMLElement | null = this.containerEl; e; e = e.parentElement) {
+			const y = getComputedStyle(e).overflowY;
+			if ((y === "auto" || y === "scroll") && e.scrollHeight > e.clientHeight) return e;
+		}
+		return this.containerEl;
 	}
 
 	private get s() {
@@ -47,44 +61,116 @@ export class SettingsTab extends PluginSettingTab {
 		});
 		new Setting(el)
 			.setName("Secrets storage")
-			.setDesc("Where the client secret and sign-in tokens below are kept, never in data.json. \"secrets.json\" is a plain file next to data.json: Obsidian Sync, git or any file backup moves it, so sign-in follows you to another device — but it sits unencrypted on disk. \"OS Secret Storage\" (Settings → Keychain) is encrypted by your operating system, but is per-device: it will NOT follow you to another computer or mobile, so you'd sign in again there. Switching moves what's already saved to the other place.")
-			.addDropdown((d) => d
-				.addOption("file", "secrets.json (file, syncs)")
-				.addOption("os", "OS Secret Storage (encrypted, per-device)")
-				.setValue(this.s.secretsBackend)
-				.onChange(async (v) => {
+			.setDesc("Where the client secret and sign-in tokens below are kept, never in data.json. \"secrets.json\" is a plain file next to data.json: Obsidian Sync, git or any file backup moves it, so sign-in follows you to another device — but it sits unencrypted on disk. \"Obsidian Keychain\" (Settings → Keychain) is encrypted by your operating system, but is per-device: it will NOT follow you to another computer or mobile, so you'd sign in again there. Switching moves what's already saved to the other place.")
+			.addDropdown((d) => {
+				d.addOption("file", "secrets.json (file, syncs)");
+				// The Keychain API needs Obsidian 1.11.4. Without it, offer no Keychain (but keep showing it if the vault already uses it).
+				if (this.app.secretStorage || this.s.secretsBackend === "os") d.addOption("os", this.app.secretStorage ? "Obsidian Keychain (encrypted, per-device)" : "Obsidian Keychain (needs Obsidian 1.11.4 or newer)");
+				d.setValue(this.s.secretsBackend).onChange(async (v) => {
+					if (v === "os" && !this.app.secretStorage) {
+						new Notice("The Keychain needs Obsidian 1.11.4 or newer.");
+						return this.display();
+					}
 					await this.plugin.setSecretsBackend(v as "file" | "os");
 					this.display();
-				}));
-		new Setting(el).setName("OAuth client ID").addText((t) =>
-			t.setPlaceholder("…apps.googleusercontent.com").setValue(this.secrets.clientId).onChange(async (v) => {
-				this.secrets.clientId = v.trim();
-				await this.saveSecrets();
-			}));
-		new Setting(el).setName("OAuth client secret").addText((t) => {
-			t.inputEl.type = "password";
-			t.setValue(this.secrets.clientSecret).onChange(async (v) => {
-				this.secrets.clientSecret = v.trim();
-				await this.saveSecrets();
+				});
 			});
-		});
+		if (this.s.secretsBackend === "os") this.keychainFields(el);
+		else {
+			new Setting(el).setName("OAuth client ID").addText((t) =>
+				t.setPlaceholder("…apps.googleusercontent.com").setValue(this.secrets.clientId).onChange(async (v) => {
+					this.secrets.clientId = v.trim();
+					await this.saveSecrets();
+				}));
+			new Setting(el).setName("OAuth client secret").addText((t) => {
+				t.inputEl.type = "password";
+				t.setValue(this.secrets.clientSecret).onChange(async (v) => {
+					this.secrets.clientSecret = v.trim();
+					await this.saveSecrets();
+				});
+			});
+		}
 		const signedIn = !!this.secrets.tokens;
 		const ended = signedIn && this.plugin.signInEnded;
+		const pending = this.plugin.signInPending;
 		new Setting(el)
-			.setName(ended ? "Sign-in ended" : signedIn ? "Signed in" : "Not signed in")
-			.setDesc(ended
+			.setName(pending ? "Waiting for Google" : ended ? "Sign-in ended" : signedIn ? "Signed in" : "Not signed in")
+			.setDesc(pending
+				? "Finish signing in in your browser. If you closed the Google window, cancel and start again."
+				: ended
 				? "Google ended your sign-in, so automatic syncs are paused. Sign in again. The notice that appeared when it ended gives the likely cause."
 				: signedIn ? "This vault can access your Google Tasks." : "Sign in to allow syncing. Requires the desktop app.")
 			.addButton((b) =>
-				signedIn && !ended
+				pending
+					? b.setButtonText("Cancel sign-in").onClick(() => this.plugin.cancelSignIn())
+					: signedIn && !ended
 					? b.setButtonText("Sign out").onClick(async () => {
 						await this.plugin.signOut();
 						this.display();
 					})
 					: b.setButtonText("Sign in").setCta().onClick(async () => {
-						await this.plugin.signIn();
+						const done = this.plugin.signIn();
+						this.display(); // now shows the Cancel button
+						await done;
 						this.display();
 					}));
+	}
+
+	/** Keychain mode: pick the client ID and secret entries, as in BRAT, and name the entry that holds the tokens. */
+	private keychainFields(el: HTMLElement) {
+		const n = this.s.keychainNames;
+		// The Link… dialog has no way to suggest a name, so the hint shows one to copy.
+		const hint = (what: string, suggestion: string, chosen: string) => createFragment((f) => {
+			f.appendText(`Pick or create the Keychain entry that holds your ${what}. `);
+			f.appendText(chosen ? "Selected: " : "None selected. ");
+			if (chosen) f.createEl("code", { text: chosen });
+			if (chosen && !this.app.secretStorage?.getSecret(chosen)) f.appendText(" (empty: pick the entry or give it a value)");
+			f.appendText(chosen ? ". Suggested name for a new entry: " : "Suggested name for a new entry: ");
+			const code = f.createEl("code", { text: suggestion, cls: "tngt-copy", attr: { title: "Click to copy" } });
+			code.addEventListener("click", () => {
+				void navigator.clipboard.writeText(suggestion).then(() => new Notice(`Copied ${suggestion}`));
+			});
+		});
+		const picker = (name: string, desc: DocumentFragment, key: "clientId" | "clientSecret") =>
+			new Setting(el).setName(name).setDesc(desc).addComponent((c) =>
+				new SecretComponent(this.app, c).setValue(n[key]).onChange(async (id) => {
+					await this.plugin.setKeychainName(key, id ?? "");
+					this.display();
+				}));
+		picker("OAuth client ID", hint("client ID", DEFAULT_KEYCHAIN_NAMES.clientId, n.clientId), "clientId");
+		picker("OAuth client secret", hint("client secret", DEFAULT_KEYCHAIN_NAMES.clientSecret, n.clientSecret), "clientSecret");
+		const inFile = this.s.tokensLocation === "file";
+		new Setting(el)
+			.setName("Sign-in tokens")
+			.setDesc(inFile
+				? "The tokens are in secrets.json, unencrypted. The vault syncs them to your other devices, so a phone can use the sign-in you made on the desktop. Anyone who reads that file can use your Google Tasks."
+				: "The tokens are in the Keychain, encrypted and on this device only. Another device must sign in on its own, and a phone cannot, because sign-in needs the desktop app.")
+			.addDropdown((d) => d
+				.addOption("keychain", "Keychain (this device)")
+				.addOption("file", "secrets.json (syncs, unencrypted)")
+				.setValue(this.s.tokensLocation)
+				.onChange(async (v) => {
+					try { await this.plugin.setTokensLocation(v as "keychain" | "file"); }
+					catch (e) { new Notice(`Could not move the tokens: ${errorMessage(e)}`, 10_000); }
+					this.display();
+				}));
+		if (inFile) return;
+		new Setting(el)
+			.setName("Sign-in entry name")
+			.setDesc("The Keychain entry where the plugin keeps your sign-in tokens. Use a different name to keep a second sign-in, for example another Google account. Letters, digits and dashes only. Entries stay in the Keychain when you change the name.")
+			.addText((t) => {
+				t.setValue(n.tokens);
+				t.inputEl.addEventListener("change", async () => {
+					const id = toSecretId(t.getValue());
+					if (!id) {
+						new Notice("Give the sign-in entry a name.");
+						t.setValue(this.s.keychainNames.tokens);
+						return;
+					}
+					await this.plugin.setKeychainName("tokens", id);
+					this.display();
+				});
+			});
 	}
 
 	private syncSection(el: HTMLElement) {

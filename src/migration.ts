@@ -17,7 +17,8 @@ export interface LegacyData {
 
 /** Split a loaded data.json into current settings (`rest`) and the legacy fields. Legacy keys never stay in `rest`. */
 export function splitLegacyData(data: Record<string, any>): { rest: Record<string, any>; legacy: LegacyData } {
-	const { lastSync, records, ignoredRemoteIds, linkSubtasksToParent, clientId, clientSecret, tokens, ...rest } = data;
+	// `oauthClientId`: a short-lived build kept the client ID in data.json. It is half the credentials, so it is dropped here and never written back.
+	const { lastSync, records, ignoredRemoteIds, linkSubtasksToParent, clientId, clientSecret, tokens, oauthClientId: _dropped, ...rest } = data;
 	// The earlier "Link subtasks to their parent" toggle: off carries over as "off", on as the default "fromGoogle".
 	if (linkSubtasksToParent === false && rest.subtaskLinkMode === undefined) rest.subtaskLinkMode = "off";
 	return { rest, legacy: { lastSync, records, ignoredRemoteIds, clientId, clientSecret, tokens } };

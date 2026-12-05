@@ -11,3 +11,9 @@
 .tngt-indent {
 	padding-left: var(--size-4-6);
 }
+
+/* A suggested name in a setting's hint: selectable, and click to copy. */
+.tngt-copy {
+	cursor: pointer;
+	user-select: text;
+}

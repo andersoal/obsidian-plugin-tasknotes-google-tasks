@@ -107,6 +107,12 @@ test("the old 'link subtasks to parent' toggle: off becomes 'off', on and unset 
 	assert.ok(!("linkSubtasksToParent" in splitLegacyData({ linkSubtasksToParent: true }).rest));
 });
 
+test("a client ID that an earlier build kept in data.json is dropped, never kept in the settings", () => {
+	const { rest } = splitLegacyData({ oauthClientId: "id.apps.googleusercontent.com", autoSync: true });
+	assert.ok(!("oauthClientId" in rest));
+	assert.equal(rest.autoSync, true);
+});
+
 test("empty legacy records still migrate, so data.json stops holding them", () => {
 	const { legacy } = splitLegacyData({ records: {}, ignoredRemoteIds: [] });
 	assert.equal(mergeLegacyState(emptyState(), legacy).migrated, true);

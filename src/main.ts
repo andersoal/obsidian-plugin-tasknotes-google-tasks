@@ -1,9 +1,10 @@
 import { Notice, Platform, Plugin, TAbstractFile, TFile } from "obsidian";
 import { refresh, revoke, signIn } from "./google/auth";
-import { SignInEndedError } from "./google/authErrors";
+import { SignInCancelledError, SignInEndedError } from "./google/authErrors";
 import { mergeLegacySecrets, mergeLegacyState, splitLegacyData } from "./migration";
 import { TasksApi } from "./google/tasksApi";
-import { createSecretsStore, DEFAULT_SECRETS, Secrets, SecretsBackend, SecretsStore } from "./secretsStore";
+import { createSecretsStore, DEFAULT_SECRETS, Secrets, SecretsBackend, SecretsStore, TokensLocation } from "./secretsStore";
+import { DEFAULT_KEYCHAIN_NAMES, freeSecretId, KeychainNames } from "./keychainNames";
 import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
 import { SettingsTab } from "./settingsTab";
 import { SyncEngine, SyncSummary } from "./sync/engine";
@@ -32,6 +33,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	private syncing = false;
 	/** Google ended the sign-in. Auto syncs pause until the user signs in again, because retrying can never work. */
 	signInEnded = false;
+	private signInAbort: AbortController | null = null;
+	/** True while a sign-in waits for the browser. The settings screen shows a Cancel button then. */
+	get signInPending() { return this.signInAbort !== null; }
 	/** Parallel API calls share one token refresh. */
 	private refreshInFlight: Promise<string> | null = null;
 	private intervalId: number | null = null;
@@ -126,9 +130,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	async loadSettings() {
 		const { rest, legacy } = splitLegacyData((await this.loadData()) ?? {});
 		const { state, migrated: migratingState } = mergeLegacyState(await this.syncStateStore.load(), legacy);
-		this.settings = { ...DEFAULT_SETTINGS, ...rest, ...state, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) } };
+		this.settings = { ...DEFAULT_SETTINGS, ...rest, ...state, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) }, keychainNames: { ...DEFAULT_KEYCHAIN_NAMES, ...(rest.keychainNames ?? {}) } };
 		this.savedJson = JSON.stringify(this.settings);
-		this.secretsStore = createSecretsStore(this.settings.secretsBackend, this.app, this.pluginDir());
+		this.secretsStore = this.makeSecretsStore(this.settings.secretsBackend);
 		const { secrets, migrated: migratingSecrets } = mergeLegacySecrets(await this.secretsStore.load(), legacy);
 		this.secrets = secrets;
 		if (migratingSecrets) await this.saveSecrets();
@@ -175,15 +179,62 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		return this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`;
 	}
 
-	/** Move secrets to the other backend (file ↔ OS Secret Storage) and clear the old one. */
+	private makeSecretsStore(backend: SecretsBackend) {
+		if (backend === "os" && !this.app.secretStorage) {
+			// The vault came from a newer Obsidian (1.11.4 added the Keychain API). Use the file here, and say so.
+			new Notice("Google Tasks: this Obsidian version has no Keychain. Using secrets.json on this device. Update Obsidian to use the Keychain.", 15_000);
+			backend = "file";
+		}
+		return createSecretsStore(backend, this.app, this.pluginDir(), () => this.settings.keychainNames, this.settings.tokensLocation);
+	}
+
+	/** Move secrets to the other backend (file ↔ Obsidian Keychain) and clear the old one. */
 	async setSecretsBackend(backend: SecretsBackend) {
 		if (backend === this.settings.secretsBackend) return;
 		const oldStore = this.secretsStore;
-		const newStore = createSecretsStore(backend, this.app, this.pluginDir());
+		if (backend === "os") {
+			// Pick names that are free, so another vault's or plugin's keychain entry is never overwritten.
+			const read = (id: string) => this.app.secretStorage.getSecret(id);
+			const n = this.settings.keychainNames;
+			const t = this.secrets.tokens ? JSON.stringify(this.secrets.tokens) : "";
+			this.settings.keychainNames = {
+				clientId: freeSecretId(n.clientId, this.secrets.clientId, read),
+				clientSecret: freeSecretId(n.clientSecret, this.secrets.clientSecret, read),
+				tokens: freeSecretId(n.tokens, t, read),
+			};
+		}
+		const newStore = this.makeSecretsStore(backend);
 		await newStore.save(this.secrets);
-		await oldStore.clear();
+		if (!(oldStore.usesFile && newStore.usesFile)) await oldStore.clear();
 		this.secretsStore = newStore;
 		this.settings.secretsBackend = backend;
+		await this.saveSettings();
+	}
+
+	/** With the Keychain, move the sign-in tokens between the Keychain and secrets.json. */
+	async setTokensLocation(location: TokensLocation) {
+		if (location === this.settings.tokensLocation) return;
+		const oldStore = this.secretsStore;
+		this.settings.tokensLocation = location;
+		const newStore = this.makeSecretsStore(this.settings.secretsBackend);
+		try {
+			await newStore.save(this.secrets);
+		} catch (e) {
+			this.settings.tokensLocation = location === "file" ? "keychain" : "file";
+			throw e;
+		}
+		// Both stores that use secrets.json share the file, so clearing the old one would erase what the new one wrote.
+		if (!(oldStore.usesFile && newStore.usesFile)) await oldStore.clear();
+		this.secretsStore = newStore;
+		await this.saveSettings();
+	}
+
+	/** Use another Keychain entry for the client ID, client secret or tokens, then read the sign-in from the keychain again. */
+	async setKeychainName(key: keyof KeychainNames, id: string) {
+		this.settings.keychainNames = { ...this.settings.keychainNames, [key]: id };
+		this.secrets = await this.secretsStore.load();
+		this.signInEnded = false;
+		this.updateStatusBar();
 		await this.saveSettings();
 	}
 
@@ -250,17 +301,29 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		return { clientId: this.secrets.clientId.trim(), clientSecret: this.secrets.clientSecret.trim() };
 	}
 
+	/** Stop waiting for the browser. Closing the Google tab does not tell the plugin, so the user cancels here. */
+	cancelSignIn() {
+		this.signInAbort?.abort();
+	}
+
 	async signIn() {
+		this.cancelSignIn();
+		const abort = new AbortController();
+		this.signInAbort = abort;
 		try {
 			new Notice("Opening Google sign-in in your browser…");
-			this.secrets.tokens = await signIn(this.client());
+			const tokens = await signIn(this.client(), abort.signal);
+			this.secrets.tokens = tokens;
 			await this.saveSecrets();
 			this.signInEnded = false;
 			this.updateStatusBar();
 			new Notice("Signed in to Google Tasks.");
 			await this.refreshLists();
 		} catch (e) {
-			new Notice(`Google sign-in failed: ${errorMessage(e)}`, 10_000);
+			if (e instanceof SignInCancelledError) new Notice("Google sign-in cancelled.");
+			else new Notice(`Google sign-in failed: ${errorMessage(e)}`, 10_000);
+		} finally {
+			if (this.signInAbort === abort) this.signInAbort = null;
 		}
 	}
 

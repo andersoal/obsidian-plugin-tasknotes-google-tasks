@@ -26,6 +26,14 @@ export function signInEndedMessage(issuedAt: number | undefined, now: number): s
 	return `${base} It ended ${days < 1 ? "less than a day" : `${Math.floor(days)} days`} after you signed in, which is too soon for Testing mode. Common causes: you revoked the app's access, or you reset the client secret.`;
 }
 
+/** Thrown when the user cancels a sign-in that is waiting for the browser. Not a failure. */
+export class SignInCancelledError extends Error {
+	constructor() {
+		super("Sign-in cancelled.");
+		this.name = "SignInCancelledError";
+	}
+}
+
 /** Thrown when Google refuses to refresh a token because the sign-in ended. Signing in again is the only fix. */
 export class SignInEndedError extends Error {
 	constructor(message: string) {

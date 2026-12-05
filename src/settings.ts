@@ -1,5 +1,6 @@
 import type { ConflictPolicy, DateMapping, ParentAction, PendingSubtaskDecision, SubtaskLinkMode, SyncLogEntry, SyncRecord } from "./sync/model";
-import type { SecretsBackend } from "./secretsStore";
+import type { SecretsBackend, TokensLocation } from "./secretsStore";
+import { DEFAULT_KEYCHAIN_NAMES, KeychainNames } from "./keychainNames";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
 export interface ListMapping {
@@ -48,6 +49,10 @@ export interface PluginSettings {
 
 	/** Where OAuth credentials and tokens are kept. See secretsStore.ts. */
 	secretsBackend: SecretsBackend;
+	/** Keychain entry names, used when secretsBackend is "os". Names only, never the secrets. */
+	keychainNames: KeychainNames;
+	/** With the Keychain: keep the sign-in tokens there (this device) or in secrets.json (syncs, so a phone can use them). */
+	tokensLocation: TokensLocation;
 
 	listMappings: ListMapping[];
 
@@ -106,6 +111,8 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	syncHost: "",
 
 	secretsBackend: "file",
+	keychainNames: { ...DEFAULT_KEYCHAIN_NAMES },
+	tokensLocation: "keychain",
 
 	listMappings: [],
 
