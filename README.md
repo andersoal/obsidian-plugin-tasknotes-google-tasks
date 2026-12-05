@@ -234,10 +234,10 @@ Every setting, its default, and where to read more. The settings screen groups t
 | Sync | Status bar style | Text | [Syncing](#syncing) |
 | Behaviour | Google Tasks date | Due date, or scheduled date if there's no due date | [Dates](#dates) |
 | Behaviour | Sync note body | On | [Other options](#other-options) |
-| Behaviour | When both sides changed | Most recently modified side wins | [Conflicts](#conflicts) |
-| Behaviour | Order tasks in Google by priority | Off | [Other options](#other-options) |
 | Behaviour | Headings to exclude from sync | Blank | [Other options](#other-options) |
 | Behaviour | Synced section heading | Blank | [Other options](#other-options) |
+| Behaviour | When both sides changed | Most recently modified side wins | [Conflicts](#conflicts) |
+| Behaviour | Order tasks in Google by priority | Off | [Other options](#other-options) |
 | Behaviour | Propagate deletions | On | [Deletions](#deletions) |
 | Behaviour | When a synced note is deleted in Obsidian | Delete the Google task | [Deletions](#deletions) |
 | Behaviour | Include completed tasks when linking | Off | [Other options](#other-options) |

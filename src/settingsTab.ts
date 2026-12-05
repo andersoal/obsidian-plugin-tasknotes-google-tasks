@@ -385,6 +385,20 @@ export class SettingsTab extends PluginSettingTab {
 				await this.save();
 			}));
 		new Setting(el)
+			.setName("Headings to exclude from sync")
+			.setDesc("Comma-separated heading titles (e.g. from a daily-note or planner plugin) whose sections are left out of what's sent to Google — for example Plan, Daybook. If a note is still over Google's 8192-character limit after that, the sync for it is skipped with an error instead of being cut off; edit the note and sync again.")
+			.addText((t) => t.setValue(this.s.excludeHeadings).onChange(async (v) => {
+				this.s.excludeHeadings = v;
+				await this.save();
+			}));
+		new Setting(el)
+			.setName("Synced section heading")
+			.setDesc("If set, only this section (first match, any heading level — e.g. Task Description) is sent to Google; the rest of the note is never synced. Takes priority over \"Headings to exclude from sync\" above. Leave empty to sync the whole body as before.")
+			.addText((t) => t.setValue(this.s.sectionHeading).onChange(async (v) => {
+				this.s.sectionHeading = v;
+				await this.save();
+			}));
+		new Setting(el)
 			.setName("When both sides changed")
 			.setDesc("If a task was edited in Obsidian and in Google since the last sync, which version is kept. The other side's edits are overwritten.")
 			.addDropdown((d) => d
@@ -401,20 +415,6 @@ export class SettingsTab extends PluginSettingTab {
 			.setDesc("Sort each synced list in Google, and the subtasks under each parent, by TaskNotes priority (highest first), then by date (soonest first, undated last). Obsidian then owns the order: reordering by hand in Google is undone at the next sync. Completed tasks aren't moved, and tasks that exist only in Google stay at the bottom.")
 			.addToggle((t) => t.setValue(this.s.orderByPriority).onChange(async (v) => {
 				this.s.orderByPriority = v;
-				await this.save();
-			}));
-		new Setting(el)
-			.setName("Headings to exclude from sync")
-			.setDesc("Comma-separated heading titles (e.g. from a daily-note or planner plugin) whose sections are left out of what's sent to Google — for example Plan, Daybook. If a note is still over Google's 8192-character limit after that, the sync for it is skipped with an error instead of being cut off; edit the note and sync again.")
-			.addText((t) => t.setValue(this.s.excludeHeadings).onChange(async (v) => {
-				this.s.excludeHeadings = v;
-				await this.save();
-			}));
-		new Setting(el)
-			.setName("Synced section heading")
-			.setDesc("If set, only this section (first match, any heading level — e.g. Task Description) is sent to Google; the rest of the note is never synced. Takes priority over \"Headings to exclude from sync\" above. Leave empty to sync the whole body as before.")
-			.addText((t) => t.setValue(this.s.sectionHeading).onChange(async (v) => {
-				this.s.sectionHeading = v;
 				await this.save();
 			}));
 		new Setting(el)
