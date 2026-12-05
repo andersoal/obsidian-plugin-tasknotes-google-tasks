@@ -1,4 +1,5 @@
 /** What the status bar shows. No Obsidian imports, so tests can run it. */
+import { t, tCount, tCountEn, tEn } from "./i18n";
 import type { SyncSummary } from "./sync/engine";
 
 /**
@@ -42,36 +43,36 @@ export interface StatusView {
 	lines: string[];
 }
 
-export const defaultClock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const defaultClock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 export function minutesLabel(ms: number): string {
 	const min = Math.round(ms / 60_000);
-	if (min < 1) return "less than a minute";
-	if (min < 60) return plural(min, "minute");
-	const h = Math.round(min / 60);
-	return plural(h, "hour");
+	if (min < 1) return t("status.lessThanAMinute");
+	if (min < 60) return tCount("status.minutes", min);
+	return tCount("status.hours", Math.round(min / 60));
 }
 
-/** One line for what a sync changed, or "" if it changed nothing. */
-export function changesLine(s: SyncSummary): string {
+/** One line for what a sync changed, or "" if it changed nothing. `en` forces English, for the automation API. */
+export function changesLine(s: SyncSummary, en = false): string {
+	const n = en ? tEn : t;
 	const parts: string[] = [];
-	if (s.createdLocal) parts.push(`${s.createdLocal} imported`);
-	if (s.createdRemote) parts.push(`${s.createdRemote} exported`);
-	if (s.pulled) parts.push(`${s.pulled} updated from Google`);
-	if (s.pushed) parts.push(`${s.pushed} updated in Google`);
-	if (s.deletedLocal) parts.push(`${s.deletedLocal} removed locally`);
-	if (s.deletedRemote) parts.push(`${s.deletedRemote} removed from Google`);
-	if (s.completedRemote) parts.push(`${s.completedRemote} completed in Google (note deleted)`);
+	if (s.createdLocal) parts.push(n("status.changes.imported", { count: s.createdLocal }));
+	if (s.createdRemote) parts.push(n("status.changes.exported", { count: s.createdRemote }));
+	if (s.pulled) parts.push(n("status.changes.pulled", { count: s.pulled }));
+	if (s.pushed) parts.push(n("status.changes.pushed", { count: s.pushed }));
+	if (s.deletedLocal) parts.push(n("status.changes.deletedLocal", { count: s.deletedLocal }));
+	if (s.deletedRemote) parts.push(n("status.changes.deletedRemote", { count: s.deletedRemote }));
+	if (s.completedRemote) parts.push(n("status.changes.completedRemote", { count: s.completedRemote }));
 	return parts.join(", ");
 }
 
-export function describeSummary(s: SyncSummary): string {
-	return `Google Tasks sync: ${changesLine(s) || "everything up to date"}.`;
+/** The sync notice. `en` forces English, for the automation API. */
+export function describeSummary(s: SyncSummary, en = false): string {
+	const n = en ? tEn : t;
+	return n("status.summary", { text: changesLine(s, en) || n("status.summary.none") });
 }
 
-export function statusView(i: StatusInput, style: StatusStyle = "text", clock: (t: number) => string = defaultClock): StatusView {
+export function statusView(i: StatusInput, style: StatusStyle = "text", clock: (time: number) => string = defaultClock): StatusView {
 	const errors = i.lastRun?.errors.length ?? 0;
 	const attention = errors + i.pendingDecisions;
 	const kind: StatusKind = i.syncing ? "syncing"
@@ -91,34 +92,34 @@ export function statusView(i: StatusInput, style: StatusStyle = "text", clock: (
 		idle: { icon: "check-square", tone: i.pendingDecisions ? "warn" : "normal", spin: false },
 	};
 
-	const base = kind === "syncing" ? i.busyText ?? "syncing…"
-		: kind === "sign-in-ended" ? "sign in needed"
-		: kind === "signed-out" ? "not signed in"
-		: i.lastSync ? clock(i.lastSync) : "never";
+	const base = kind === "syncing" ? i.busyText ?? t("status.bar.syncing")
+		: kind === "sign-in-ended" ? t("status.bar.signInNeeded")
+		: kind === "signed-out" ? t("status.bar.notSignedIn")
+		: i.lastSync ? clock(i.lastSync) : t("status.bar.never");
 	const suffix = [
-		errors ? plural(errors, "error") : "",
-		i.pendingDecisions ? `${i.pendingDecisions} to decide` : "",
-		kind === "paused" ? "paused" : "",
+		errors ? tCount("status.bar.errors", errors) : "",
+		i.pendingDecisions ? t("status.bar.toDecide", { count: i.pendingDecisions }) : "",
+		kind === "paused" ? t("status.bar.paused") : "",
 	].filter(Boolean);
-	const text = style === "text" ? `Google Tasks: ${[base, ...suffix].join(" · ")}`
+	const text = style === "text" ? t("status.bar.text", { text: [base, ...suffix].join(" · ") })
 		: style === "compact" ? (attention ? `G ${attention}` : "G")
 		: attention ? String(attention) : "";
 
 	const lines: string[] = [];
 	lines.push({
-		syncing: "Syncing now.",
-		"sign-in-ended": "Google ended your sign-in. Sign in again to resume syncing.",
-		"signed-out": "Not signed in to Google.",
-		error: i.lastFailure ? `The last sync failed: ${i.lastFailure}` : `${plural(errors, "error")} in the last sync. Open the sync log.`,
-		paused: "Automatic sync is paused.",
-		idle: i.lastSync ? "Up to date." : "Not synced yet.",
+		syncing: t("status.line.syncing"),
+		"sign-in-ended": t("status.line.signInEnded"),
+		"signed-out": t("status.line.signedOut"),
+		error: i.lastFailure ? t("status.line.failed", { error: i.lastFailure }) : tCount("status.line.errors", errors),
+		paused: t("status.line.paused"),
+		idle: i.lastSync ? t("status.line.upToDate") : t("status.line.notSynced"),
 	}[kind]);
-	if (i.lastSync) lines.push(`Last sync ${clock(i.lastSync)} (${minutesLabel(i.now - i.lastSync)} ago).`);
+	if (i.lastSync) lines.push(t("status.line.lastSync", { time: clock(i.lastSync), ago: minutesLabel(i.now - i.lastSync) }));
 	const changed = i.lastRun ? changesLine(i.lastRun) : "";
-	if (changed) lines.push(`It changed: ${changed}.`);
+	if (changed) lines.push(t("status.line.changed", { changes: changed }));
 	if (kind === "idle" || kind === "error") {
-		if (i.autoSync && i.nextAutoSync) lines.push(i.nextAutoSync > i.now ? `Next automatic sync in ${minutesLabel(i.nextAutoSync - i.now)}.` : "Next automatic sync is due.");
+		if (i.autoSync && i.nextAutoSync) lines.push(i.nextAutoSync > i.now ? t("status.line.nextIn", { time: minutesLabel(i.nextAutoSync - i.now) }) : t("status.line.nextDue"));
 	}
-	if (i.pendingDecisions) lines.push(`${plural(i.pendingDecisions, "subtask decision")} waiting.`);
+	if (i.pendingDecisions) lines.push(tCount("status.line.decisions", i.pendingDecisions));
 	return { kind, ...look[kind], text, attention, lines };
 }

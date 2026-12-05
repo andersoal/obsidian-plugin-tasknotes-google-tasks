@@ -53,6 +53,8 @@ export interface PluginSettings {
 	showStatusBar: boolean;
 	/** "text" (the time of the last sync), "compact" (a task icon and the letter G) or "icon" (a small icon alone). The last two add a number when something needs attention. */
 	statusBarStyle: StatusStyle;
+	/** "tasknotes" follows the TaskNotes language (the default), "system" follows the system, or a language code such as "pt". */
+	uiLanguage: string;
 	/** Hostname of the only computer that syncs automatically; "" means every device. */
 	syncHost: string;
 
@@ -120,6 +122,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	syncOnChange: true,
 	showStatusBar: true,
 	statusBarStyle: "text",
+	uiLanguage: "tasknotes",
 	syncHost: "",
 
 	secretsBackend: "file",
