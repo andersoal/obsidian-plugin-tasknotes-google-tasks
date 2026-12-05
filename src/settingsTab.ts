@@ -615,6 +615,14 @@ export class SettingsTab extends PluginSettingTab {
 			.setDesc("Copies every setting with its hint and current value, to paste into a chat or give to an agent. It holds no secret.")
 			.addButton((b) => b.setButtonText("Copy").onClick(() => void this.plugin.copySettingsMarkdown()));
 		new Setting(el)
+			.setName("Copy settings as JSON")
+			.setDesc("Copies what data.json holds: every setting and its value, as JSON. It holds no secret, only the names of the Keychain entries.")
+			.addButton((b) => b.setButtonText("Copy").onClick(() => void this.plugin.copyJson("settings")));
+		new Setting(el)
+			.setName("Copy sync state as JSON")
+			.setDesc("Copies what sync-state.json holds: the linked tasks (with note paths), ignored IDs, pending subtask questions and the sync log. It can be long. It holds no secret.")
+			.addButton((b) => b.setButtonText("Copy").onClick(() => void this.plugin.copyJson("state")));
+		new Setting(el)
 			.setName("Google task ID property")
 			.setDesc("Frontmatter key that links a note to its Google task. Changing it unlinks existing notes.")
 			.addText((t) => t.setValue(this.s.idProperty).onChange(async (v) => {

@@ -518,6 +518,19 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		new Notice("Google Tasks: settings copied as Markdown (no secrets).");
 	}
 
+	/**
+	 * Copy one of the two JSON files the plugin writes, from memory, to the clipboard.
+	 * "settings" is what data.json holds (the keychain entry names, never a secret).
+	 * "state" is what sync-state.json holds: the links, the ignored IDs, the pending questions and the log.
+	 * secrets.json is never offered.
+	 */
+	async copyJson(which: "settings" | "state") {
+		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, ...config } = this.settings;
+		const data = which === "settings" ? config : { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog };
+		await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+		new Notice(`Google Tasks: ${which === "settings" ? "settings" : "sync state"} copied as JSON (no secrets).`);
+	}
+
 	refreshStatusBar() {
 		this.updateStatusBar();
 	}
