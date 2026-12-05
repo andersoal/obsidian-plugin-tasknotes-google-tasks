@@ -94,8 +94,8 @@ Rules:
 - The status bar shows the sync status. It stays about the sync: TaskNotes statuses stay in TaskNotes. Hide it with **Show sync status in status bar** or with the **Toggle status bar sync status** command. **Status bar style** has two choices:
   - **Text** (default) shows the time of the last sync, as before, with a short note when something needs attention: `Google Tasks: 14:32 · 2 errors · 1 to decide`, or `paused`, `sign in needed`, `not signed in`.
   - **Icon** is minimal: a small icon, in a colour that shows the state (spinning while it syncs, orange for errors, red when Google ended the sign-in, grey when paused), and a number only when something needs attention.
-- Hover the status bar for details: the state in a sentence, the last sync time, what it changed, when the next automatic sync runs, and how many subtask decisions wait.
-- Click the status bar for the actions: **Sync now** (or **Sign in to Google** when needed), **Decide about N subtasks** when some wait, **Show sync log**, **Pause automatic sync** or **Resume automatic sync**, and **Open settings**. Pause is the same as turning off **Sync automatically**.
+- Hover the status bar for details. It shows the state in a sentence, the last sync time and what it changed. It also shows when the next automatic sync runs and how many subtask decisions wait.
+- Click the status bar for the actions. They are **Sync now** (or **Sign in to Google** when needed), **Decide about N subtasks** when some wait, and **Show sync log**. You also get **Pause automatic sync** (or **Resume**) and **Open settings**. Pause is the same as turning off **Sync automatically**.
 - A phone has no status bar. There, the sync button in the sidebar opens the same menu, with the summary at the top.
 
 ### What syncs
