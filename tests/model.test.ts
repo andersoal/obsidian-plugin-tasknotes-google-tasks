@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+	linkpathOf,
+	parentChange,
+	wantedParent,
+	parentAction,
+	PendingSubtaskDecision,
+	subtasksOf,
 	dateTargets,
 	decodeGoogleNotes,
 	dueFromGoogle,
@@ -20,6 +26,8 @@ import {
 	FilenameContext,
 	SyncFields,
 	GOOGLE_NOTES_LIMIT,
+	wikilinkTo,
+	withParentLink,
 } from "../src/sync/model";
 import { activeMappings, mergeLists } from "../src/sync/lists";
 
@@ -50,6 +58,16 @@ test("resolve uses modification time when both changed", () => {
 	assert.deepEqual(resolve(a, b, last, 200, 100), { kind: "push" });
 	assert.deepEqual(resolve(a, b, last, 100, 200), { kind: "pull" });
 	assert.deepEqual(resolve(a, b, undefined, 100, 200), { kind: "pull" }, "no record counts as both changed");
+});
+
+test("resolve conflict policy only decides when both changed", () => {
+	const last = fingerprint(base);
+	const a = { ...base, title: "A" };
+	const b = { ...base, title: "B" };
+	assert.deepEqual(resolve(a, b, last, 100, 200, "obsidian"), { kind: "push" });
+	assert.deepEqual(resolve(a, b, last, 200, 100, "google"), { kind: "pull" });
+	assert.deepEqual(resolve(base, b, last, 200, 100, "obsidian"), { kind: "pull" }, "only Google changed");
+	assert.deepEqual(resolve(a, base, last, 100, 200, "google"), { kind: "push" }, "only Obsidian changed");
 });
 
 test("in-progress status round-trips through Google notes", () => {
@@ -152,6 +170,18 @@ test("a list move swaps only the old list's context, in place", () => {
 	assert.deepEqual(moveContext(["@home"], "home", "work"), ["work"]);
 });
 
+test("wikilinkTo uses the note's basename, any folder", () => {
+	assert.equal(wikilinkTo("TaskNotes/Tasks/Buy milk.md"), "[[Buy milk]]");
+	assert.equal(wikilinkTo("Buy milk.md"), "[[Buy milk]]");
+});
+
+test("withParentLink adds a new link but never duplicates or touches others", () => {
+	assert.deepEqual(withParentLink(["[[Groceries]]"], "[[Parent]]"), ["[[Groceries]]", "[[Parent]]"]);
+	assert.equal(withParentLink(["[[Parent]]"], "[[Parent]]")[0], "[[Parent]]", "already present: unchanged");
+	const existing = ["[[Groceries]]"];
+	assert.equal(withParentLink(existing, null), existing, "no parent known: unchanged");
+});
+
 test("taskFilename follows TaskNotes' custom template", () => {
 	const ctx: FilenameContext = { title: "Buy milk", status: "open", priority: "normal", context: "home", due: "2026-11-20", scheduled: null };
 	const now = new Date(2026, 10, 16, 9, 5, 7);
@@ -169,4 +199,56 @@ test("taskFilename follows TaskNotes' custom template", () => {
 	assert.equal(taskFilename(ctx, { ...custom("_{{title}}"), storeTitleInFilename: true }, now), "Buy milk");
 	assert.equal(taskFilename(ctx, { ...custom("_{{title}}"), format: "zettel" }, now), "Buy milk");
 	assert.equal(taskFilename(ctx, custom("  "), now), "Buy milk");
+});
+
+test("subtasksOf finds direct, not-deleted subtasks, optionally only open ones", () => {
+	const tasks = [
+		{ id: "p", status: "needsAction" },
+		{ id: "a", parent: "p", status: "needsAction" },
+		{ id: "b", parent: "p", status: "completed" },
+		{ id: "c", parent: "p", status: "needsAction", deleted: true },
+		{ id: "d", parent: "other", status: "needsAction" },
+	];
+	assert.deepEqual(subtasksOf(tasks, "p", false), ["a", "b"]);
+	assert.deepEqual(subtasksOf(tasks, "p", true), ["a"]);
+});
+
+test("parentAction uses the setting, holds and records a question for ask, then uses the answer", () => {
+	const pending: Record<string, PendingSubtaskDecision> = {};
+	assert.equal(parentAction("google", pending, "p", "complete", "P"), "google");
+	assert.equal(parentAction("unnest", pending, "p", "complete", "P"), "unnest");
+	assert.deepEqual(pending, {}, "non-ask settings record nothing");
+	assert.equal(parentAction("ask", pending, "p", "complete", "P"), "hold");
+	assert.deepEqual(pending.p, { kind: "complete", title: "P" });
+	pending.p.asked = true;
+	assert.equal(parentAction("ask", pending, "p", "complete", "P"), "hold");
+	assert.equal(pending.p.asked, true, "asking again keeps the existing question");
+	pending.p.answer = "unnest";
+	assert.equal(parentAction("ask", pending, "p", "complete", "P"), "unnest");
+	assert.equal(parentAction("ask", pending, "p", "delete", "P"), "hold", "an answer for completing doesn't apply to deleting");
+	assert.deepEqual(pending.p, { kind: "delete", title: "P" });
+});
+
+test("linkpathOf reads the target of a wikilink entry only", () => {
+	assert.equal(linkpathOf("[[Buy milk]]"), "Buy milk");
+	assert.equal(linkpathOf("[[Tasks/Buy milk|milk]]"), "Tasks/Buy milk");
+	assert.equal(linkpathOf("[[Buy milk#Notes]]"), "Buy milk");
+	assert.equal(linkpathOf("plain text"), null);
+});
+
+test("wantedParent keeps a still-linked current parent, else takes the first", () => {
+	assert.equal(wantedParent(["a", "b"], "b"), "b");
+	assert.equal(wantedParent(["a", "b"], "c"), "a");
+	assert.equal(wantedParent([], "c"), null);
+});
+
+test("parentChange: first sight adopts Google, one-sided changes flow, conflicts follow the policy", () => {
+	assert.equal(parentChange("a", null, undefined, "newest"), undefined, "never tracked: never overwrite Google");
+	assert.equal(parentChange("a", "a", "b", "newest"), undefined, "already matches");
+	assert.equal(parentChange("a", null, null, "newest"), "a", "linked in Obsidian");
+	assert.equal(parentChange(null, "a", "a", "newest"), null, "link removed in Obsidian: to top level");
+	assert.equal(parentChange("a", "b", "a", "newest"), undefined, "only Google changed");
+	assert.equal(parentChange("c", "b", "a", "newest"), undefined, "both changed: Google wins under newest");
+	assert.equal(parentChange("c", "b", "a", "google"), undefined);
+	assert.equal(parentChange("c", "b", "a", "obsidian"), "c");
 });
