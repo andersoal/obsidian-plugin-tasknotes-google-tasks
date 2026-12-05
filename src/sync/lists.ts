@@ -1,5 +1,6 @@
 import type { GoogleTaskList } from "../google/tasksApi";
 import type { ListMapping } from "../settings";
+import { normaliseContext } from "./model";
 
 /**
  * Merge the Google Tasks lists returned by the API into the stored mappings.
@@ -25,7 +26,7 @@ export function activeMappings(mappings: ListMapping[]): ListMapping[] {
 	const active = mappings.filter((m) => m.enabled && m.present && m.context.trim());
 	const seen = new Map<string, string>();
 	for (const m of active) {
-		const ctx = m.context.trim().replace(/^@/, "");
+		const ctx = normaliseContext(m.context);
 		const other = seen.get(ctx);
 		if (other) throw new Error(`Context "${ctx}" is mapped to both "${other}" and "${m.listTitle}". Each context must map to one list.`);
 		seen.set(ctx, m.listTitle);

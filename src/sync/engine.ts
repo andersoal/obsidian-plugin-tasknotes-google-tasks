@@ -14,6 +14,7 @@ import {
 	encodeGoogleNotes,
 	fingerprint,
 	isCompleted,
+	normaliseContext,
 	pickMappedContext,
 	resolve,
 	statusFromGoogle,
@@ -77,8 +78,8 @@ export class SyncEngine {
 			this.log("No lists are mapped to contexts; nothing to sync.");
 			return this.summary;
 		}
-		const contextToList = new Map(active.map((m) => [m.context.trim().replace(/^@/, ""), m.listId]));
-		const listToContext = new Map(active.map((m) => [m.listId, m.context.trim().replace(/^@/, "")]));
+		const contextToList = new Map(active.map((m) => [normaliseContext(m.context), m.listId]));
+		const listToContext = new Map(active.map((m) => [m.listId, normaliseContext(m.context)]));
 		const mappedContexts = new Set(contextToList.keys());
 
 		// Remote snapshot
@@ -164,6 +165,10 @@ export class SyncEngine {
 		return this.summary;
 	}
 
+	private recordLink(id: string, listId: string, path: string, fields: SyncFields) {
+		this.settings.records[id] = { googleTaskId: id, listId, path, fingerprint: fingerprint(fields) };
+	}
+
 	private async guard(label: string, fn: () => Promise<void>) {
 		try {
 			await fn();
@@ -238,19 +243,19 @@ export class SyncEngine {
 				this.linkedThisRun.add(taskId);
 			}
 			await this.repo.link(local.file, taskId, listId);
-			this.settings.records[taskId] = { googleTaskId: taskId, listId, path: local.file.path, fingerprint: fingerprint(lf) };
+			this.recordLink(taskId, listId, local.file.path, lf);
 			this.summary.pushed++;
 			this.log(`→ ${lf.title}`);
 		} else if (decision.kind === "pull") {
 			const dateTarget = dateTargets(this.settings.dateMapping, !!local.due, !!local.scheduled, rf.date);
 			const previousContext = pickMappedContext(local.contexts, mappedContexts);
 			const file = await this.repo.update(local, { ...rf, googleTaskId: id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext }, this.settings.syncBody);
-			this.settings.records[id] = { googleTaskId: id, listId: r.listId, path: file.path, fingerprint: fingerprint(rf) };
+			this.recordLink(id, r.listId, file.path, rf);
 			this.summary.pulled++;
 			this.log(`← ${rf.title}`);
 		} else {
 			if (local.listId !== r.listId) await this.repo.link(local.file, id, r.listId);
-			this.settings.records[id] = { googleTaskId: id, listId: r.listId, path: local.file.path, fingerprint: fingerprint(lf) };
+			this.recordLink(id, r.listId, local.file.path, lf);
 		}
 	}
 
@@ -264,7 +269,7 @@ export class SyncEngine {
 		const lf = this.localFields(local, ctx);
 		const created = await this.api.insertTask(listId, this.toGoogle(lf));
 		await this.repo.link(local.file, created.id, listId);
-		this.settings.records[created.id] = { googleTaskId: created.id, listId, path: local.file.path, fingerprint: fingerprint(lf) };
+		this.recordLink(created.id, listId, local.file.path, lf);
 		this.linkedThisRun.add(created.id);
 		this.summary.createdRemote++;
 		this.log(`+→ ${lf.title}`);
@@ -274,7 +279,7 @@ export class SyncEngine {
 		const rf = this.remoteFields(r);
 		const dateTarget = dateTargets(this.settings.dateMapping, false, false, rf.date);
 		const file = await this.repo.create({ ...rf, googleTaskId: r.task.id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext: null }, this.settings.syncBody);
-		this.settings.records[r.task.id] = { googleTaskId: r.task.id, listId: r.listId, path: file.path, fingerprint: fingerprint(rf) };
+		this.recordLink(r.task.id, r.listId, file.path, rf);
 		this.summary.createdLocal++;
 		this.log(`+← ${rf.title}`);
 	}
