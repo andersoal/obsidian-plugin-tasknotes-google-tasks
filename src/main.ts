@@ -1,4 +1,4 @@
-import { Notice, Platform, Plugin, TAbstractFile, TFile } from "obsidian";
+import { Menu, Notice, Platform, Plugin, setIcon, TAbstractFile, TFile } from "obsidian";
 import { refresh, revoke, signIn } from "./google/auth";
 import { SignInCancelledError, SignInEndedError } from "./google/authErrors";
 import { mergeLegacySecrets, mergeLegacyState, splitLegacyData } from "./migration";
@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
 import { SettingsTab } from "./settingsTab";
 import { SyncEngine, SyncSummary } from "./sync/engine";
 import { changeMapping, checkNewList, ListResult, MapChange } from "./sync/lists";
+import { describeSummary, statusView } from "./status";
 import { SyncLogModal } from "./syncLogModal";
 import { SyncStateStore } from "./syncStateStore";
 import { SubtaskDecisionModal } from "./subtaskDecisionModal";
@@ -41,6 +42,10 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	private refreshInFlight: Promise<string> | null = null;
 	private intervalId: number | null = null;
 	private statusBar!: HTMLElement;
+	/** What the last sync did, why it failed outright, and when the next automatic one runs. For the status bar. */
+	private lastRun: SyncSummary | null = null;
+	private lastFailure: string | null = null;
+	private nextAutoSync = 0;
 	private changeTimer: number | null = null;
 	/** A change arrived during a sync; run again when it finishes. */
 	private resyncPending = false;
@@ -60,9 +65,13 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		this.api = new TasksApi(() => this.getAccessToken());
 
 		this.statusBar = this.addStatusBarItem();
+		this.statusBar.addClass("tngt-status");
+		this.statusBar.addEventListener("click", (e) => this.openStatusMenu(e));
+		this.statusBar.addEventListener("mouseenter", () => this.updateStatusBar()); // so the "next sync in" time is fresh
 		this.updateStatusBar();
 
-		this.addRibbonIcon("refresh-cw", "Sync with Google Tasks", () => void this.sync(true));
+		// A phone has no status bar, so there the ribbon button opens the same menu and summary.
+		this.addRibbonIcon("refresh-cw", "Sync with Google Tasks", (e) => (Platform.isMobile ? this.openStatusMenu(e) : void this.sync(true)));
 		this.addCommand({ id: "sync", name: "Sync with Google Tasks", callback: () => void this.sync(true) });
 		this.addCommand({ id: "refresh-lists", name: "Refresh Google Tasks lists", callback: () => void this.refreshLists() });
 		this.addCommand({ id: "sign-in", name: "Sign in to Google", callback: () => void this.signIn() });
@@ -73,7 +82,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		this.addCommand({ id: "sync-anywhere", name: "Sync automatically on every device", callback: () => void this.setSyncHost("") });
 		this.addCommand({ id: "pending-subtask-decisions", name: "Pending subtask decisions", callback: () => this.openSubtaskDecisions() });
 		this.addCommand({ id: "show-sync-log", name: "Show sync log", callback: () => new SyncLogModal(this.app, this.settings.syncLog).open() });
-		this.addCommand({ id: "toggle-status-bar", name: "Toggle status bar sync time", callback: () => void this.setStatusBarVisible(!this.settings.showStatusBar) });
+		this.addCommand({ id: "toggle-status-bar", name: "Toggle status bar sync status", callback: () => void this.setStatusBarVisible(!this.settings.showStatusBar) });
 
 		this.addSettingTab(new SettingsTab(this.app, this));
 
@@ -247,10 +256,17 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	/** Restart the periodic sync timer from current settings. */
 	restartInterval() {
 		this.clearInterval();
-		if (!this.syncHere || !this.settings.autoSync) return;
-		const minutes = Math.max(1, Number(this.settings.syncIntervalMinutes) || DEFAULT_SETTINGS.syncIntervalMinutes);
-		this.intervalId = window.setInterval(() => void this.sync(false), minutes * 60_000);
-		this.registerInterval(this.intervalId);
+		this.nextAutoSync = 0;
+		if (this.syncHere && this.settings.autoSync) {
+			const ms = Math.max(1, Number(this.settings.syncIntervalMinutes) || DEFAULT_SETTINGS.syncIntervalMinutes) * 60_000;
+			this.nextAutoSync = Date.now() + ms;
+			this.intervalId = window.setInterval(() => {
+				this.nextAutoSync = Date.now() + ms;
+				void this.sync(false);
+			}, ms);
+			this.registerInterval(this.intervalId);
+		}
+		this.updateStatusBar();
 	}
 
 	private clearInterval() {
@@ -379,7 +395,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		if (!this.secrets.tokens) return { ok: false, message: "Sign in to Google first." };
 		const summary = await this.sync(true);
 		if (!summary) return { ok: false, message: this.signInEnded ? "Google ended the sign-in. Sign in again in the settings." : "The sync did not run." };
-		return { ok: summary.errors.length === 0, message: describe(summary), summary };
+		return { ok: summary.errors.length === 0, message: describeSummary(summary), summary };
 	}
 
 	/** The lists as the plugin knows them, with their contexts. Call refreshLists() first for Google's current lists. */
@@ -435,6 +451,8 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		this.runningEngine = engine;
 		try {
 			const s = await engine.run();
+			this.lastRun = s;
+			this.lastFailure = null;
 			this.setLastSync(Date.now());
 			this.settings.syncLog = appendToLog(this.settings.syncLog, s, this.lastSync);
 			await this.saveSettingsIfChanged();
@@ -444,7 +462,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 				new Notice(`Google Tasks sync finished with ${s.errors.length} error(s). See the developer console.`, 10_000);
 				console.warn("[tasknotes-google-tasks] sync errors", s.errors);
 			} else if (interactive || changed) {
-				new Notice(describe(s));
+				new Notice(describeSummary(s));
 			}
 			return s;
 		} catch (e) {
@@ -453,6 +471,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 				return null;
 			}
 			// Log text, not the Error object: log collectors such as Logstravaganza serialize an Error as "{}".
+			this.lastFailure = errorMessage(e);
 			console.error(`[tasknotes-google-tasks] sync failed: ${errorMessage(e)}${e instanceof Error && e.stack ? `\n${e.stack}` : ""}`);
 			new Notice(`Google Tasks sync failed: ${errorMessage(e)}`, 10_000);
 			return null;
@@ -492,30 +511,79 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		}, () => void this.sync(true)).open();
 	}
 
+	refreshStatusBar() {
+		this.updateStatusBar();
+	}
+
 	async setStatusBarVisible(visible: boolean) {
 		this.settings.showStatusBar = visible;
 		await this.saveSettings();
 		this.updateStatusBar();
 	}
 
-	/** Shown only on a device that syncs automatically; the sync time is this device's own. */
-	private updateStatusBar(text?: string) {
+	/** Shown only on a device that syncs automatically. The sync time is this device's own. */
+	private updateStatusBar(busyText?: string) {
 		this.statusBar.toggle(this.settings.showStatusBar && this.syncHere);
-		const last = this.lastSync ? new Date(this.lastSync).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "never";
-		this.statusBar.setText(`Google Tasks: ${text ?? (this.signInEnded ? "sign in needed" : last)}`);
+		const v = this.statusView(busyText);
+		this.statusBar.empty();
+		this.statusBar.removeClass("tngt-tone-normal", "tngt-tone-muted", "tngt-tone-warn", "tngt-tone-error");
+		this.statusBar.addClass(`tngt-tone-${v.tone}`);
+		if (this.settings.statusBarStyle === "icon") {
+			const icon = this.statusBar.createSpan({ cls: "tngt-status-icon" });
+			setIcon(icon, v.icon);
+			icon.toggleClass("tngt-spin", v.spin);
+		}
+		if (v.text) this.statusBar.createSpan({ text: v.text, cls: "tngt-status-text" });
+		this.statusBar.setAttr("aria-label", [...v.lines, "Click for options."].join("\n"));
 	}
-}
 
-function describe(s: SyncSummary): string {
-	const parts: string[] = [];
-	if (s.createdLocal) parts.push(`${s.createdLocal} imported`);
-	if (s.createdRemote) parts.push(`${s.createdRemote} exported`);
-	if (s.pulled) parts.push(`${s.pulled} updated from Google`);
-	if (s.pushed) parts.push(`${s.pushed} updated in Google`);
-	if (s.deletedLocal) parts.push(`${s.deletedLocal} removed locally`);
-	if (s.deletedRemote) parts.push(`${s.deletedRemote} removed from Google`);
-	if (s.completedRemote) parts.push(`${s.completedRemote} completed in Google (note deleted)`);
-	return `Google Tasks sync: ${parts.length ? parts.join(", ") : "everything up to date"}.`;
+	private statusView(busyText?: string) {
+		return statusView({
+			now: Date.now(),
+			signedIn: !!this.secrets.tokens,
+			signInEnded: this.signInEnded,
+			syncing: this.syncing,
+			autoSync: this.settings.autoSync,
+			lastSync: this.lastSync,
+			nextAutoSync: this.nextAutoSync,
+			lastRun: this.lastRun,
+			lastFailure: this.lastFailure,
+			pendingDecisions: Object.keys(this.settings.pendingSubtaskDecisions).length,
+			busyText,
+		}, this.settings.statusBarStyle);
+	}
+
+	/** The menu behind the status bar (and, on a phone, the ribbon button): the summary, then the actions. */
+	private openStatusMenu(e: MouseEvent) {
+		const v = this.statusView();
+		const menu = new Menu();
+		if (Platform.isMobile) {
+			for (const line of v.lines) menu.addItem((i) => i.setTitle(line).setDisabled(true));
+			menu.addSeparator();
+		}
+		const needsSignIn = !this.secrets.tokens || this.signInEnded;
+		if (needsSignIn) menu.addItem((i) => i.setTitle("Sign in to Google").setIcon("log-in").onClick(() => void this.signIn()));
+		else menu.addItem((i) => i.setTitle("Sync now").setIcon("refresh-cw").setDisabled(this.syncing).onClick(() => void this.sync(true)));
+		const pending = Object.keys(this.settings.pendingSubtaskDecisions).length;
+		if (pending) menu.addItem((i) => i.setTitle(`Decide about ${pending} subtask${pending === 1 ? "" : "s"}`).setIcon("help-circle").onClick(() => this.openSubtaskDecisions()));
+		menu.addItem((i) => i.setTitle("Show sync log").setIcon("scroll-text").onClick(() => new SyncLogModal(this.app, this.settings.syncLog).open()));
+		if (this.syncHere) {
+			menu.addItem((i) => i
+				.setTitle(this.settings.autoSync ? "Pause automatic sync" : "Resume automatic sync")
+				.setIcon(this.settings.autoSync ? "pause" : "play")
+				.onClick(async () => {
+					this.settings.autoSync = !this.settings.autoSync;
+					await this.saveSettings();
+					this.restartInterval();
+				}));
+		}
+		menu.addItem((i) => i.setTitle("Open settings").setIcon("settings").onClick(() => {
+			const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+			setting?.open();
+			setting?.openTabById(this.manifest.id);
+		}));
+		menu.showAtMouseEvent(e);
+	}
 }
 
 function readHostname(): string | null {

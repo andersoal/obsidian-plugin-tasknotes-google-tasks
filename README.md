@@ -91,7 +91,12 @@ Rules:
 - **Sync when tasks change** (on by default) syncs about 3 seconds after you create, edit, rename or delete a task note, so you don't have to wait for the interval. Edits made by the sync itself don't trigger another sync.
 - **Sync when Obsidian starts** runs a sync once the vault has finished indexing.
 - **Only sync automatically on** names the one computer (by hostname) that runs automatic syncs. It's saved with the plugin settings, so every device sees the same choice. If the vault is open on several devices, click **Use this computer** on the one you want, and the others stop syncing on their own, including new ones. The interval, startup and on-change syncs don't run on the others, but the command, ribbon icon and **Sync now** still do. Phones and tablets have no hostname, so they can't be chosen. Leave it blank (the default) for every device to sync. Also available as the **Sync automatically only on this computer** and **Sync automatically on every device** commands.
-- The status bar shows when the last sync happened. Hide it with **Show last sync time in status bar** or with the **Toggle status bar sync time** command.
+- The status bar shows the sync status. It stays about the sync: TaskNotes statuses stay in TaskNotes. Hide it with **Show sync status in status bar** or with the **Toggle status bar sync status** command. **Status bar style** has two choices:
+  - **Text** (default) shows the time of the last sync, as before, with a short note when something needs attention: `Google Tasks: 14:32 · 2 errors · 1 to decide`, or `paused`, `sign in needed`, `not signed in`.
+  - **Icon** is minimal: a small icon, in a colour that shows the state (spinning while it syncs, orange for errors, red when Google ended the sign-in, grey when paused), and a number only when something needs attention.
+- Hover the status bar for details: the state in a sentence, the last sync time, what it changed, when the next automatic sync runs, and how many subtask decisions wait.
+- Click the status bar for the actions: **Sync now** (or **Sign in to Google** when needed), **Decide about N subtasks** when some wait, **Show sync log**, **Pause automatic sync** or **Resume automatic sync**, and **Open settings**. Pause is the same as turning off **Sync automatically**.
+- A phone has no status bar. There, the sync button in the sidebar opens the same menu, with the summary at the top.
 
 ### What syncs
 
@@ -224,7 +229,8 @@ Every setting, its default, and where to read more. The settings screen groups t
 | Sync | Sync when tasks change | On | [Syncing](#syncing) |
 | Sync | Sync when Obsidian starts | On | [Syncing](#syncing) |
 | Sync | Only sync automatically on | Blank (every device) | [Syncing](#syncing) |
-| Sync | Show last sync time in status bar | On | [Syncing](#syncing) |
+| Sync | Show sync status in status bar | On | [Syncing](#syncing) |
+| Sync | Status bar style | Text | [Syncing](#syncing) |
 | Behaviour | Google Tasks date | Due date, or scheduled date if there's no due date | [Dates](#dates) |
 | Behaviour | Sync note body | On | [Other options](#other-options) |
 | Behaviour | When both sides changed | Most recently modified side wins | [Conflicts](#conflicts) |
