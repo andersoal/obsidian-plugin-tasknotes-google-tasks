@@ -62,21 +62,27 @@ export class SettingsTab extends PluginSettingTab {
 		new Setting(el)
 			.setName("Secrets storage")
 			.setDesc("Where the client secret and sign-in tokens below are kept, never in data.json. \"secrets.json\" is a plain file next to data.json: Obsidian Sync, git or any file backup moves it, so sign-in follows you to another device — but it sits unencrypted on disk. \"Obsidian Keychain\" (Settings → Keychain) is encrypted by your operating system, but is per-device: it will NOT follow you to another computer or mobile, so you'd sign in again there. Switching moves what's already saved to the other place.")
-			.addDropdown((d) => d
-				.addOption("file", "secrets.json (file, syncs)")
-				.addOption("os", "Obsidian Keychain (encrypted, per-device)")
-				.setValue(this.s.secretsBackend)
-				.onChange(async (v) => {
+			.addDropdown((d) => {
+				d.addOption("file", "secrets.json (file, syncs)");
+				// The Keychain API needs Obsidian 1.11.4. Without it, offer no Keychain (but keep showing it if the vault already uses it).
+				if (this.app.secretStorage || this.s.secretsBackend === "os") d.addOption("os", this.app.secretStorage ? "Obsidian Keychain (encrypted, per-device)" : "Obsidian Keychain (needs Obsidian 1.11.4 or newer)");
+				d.setValue(this.s.secretsBackend).onChange(async (v) => {
+					if (v === "os" && !this.app.secretStorage) {
+						new Notice("The Keychain needs Obsidian 1.11.4 or newer.");
+						return this.display();
+					}
 					await this.plugin.setSecretsBackend(v as "file" | "os");
 					this.display();
-				}));
+				});
+			});
+		// The client ID is public (it is in Google's sign-in URL), so it is a plain field in both modes.
+		new Setting(el).setName("OAuth client ID").addText((t) =>
+			t.setPlaceholder("…apps.googleusercontent.com").setValue(this.secrets.clientId).onChange(async (v) => {
+				this.secrets.clientId = v.trim();
+				await this.saveSecrets();
+			}));
 		if (this.s.secretsBackend === "os") this.keychainFields(el);
 		else {
-			new Setting(el).setName("OAuth client ID").addText((t) =>
-				t.setPlaceholder("…apps.googleusercontent.com").setValue(this.secrets.clientId).onChange(async (v) => {
-					this.secrets.clientId = v.trim();
-					await this.saveSecrets();
-				}));
 			new Setting(el).setName("OAuth client secret").addText((t) => {
 				t.inputEl.type = "password";
 				t.setValue(this.secrets.clientSecret).onChange(async (v) => {
@@ -111,17 +117,14 @@ export class SettingsTab extends PluginSettingTab {
 					}));
 	}
 
-	/** Keychain mode: pick the client ID and secret entries, as in BRAT, and name the entry that holds the tokens. */
+	/** Keychain mode: pick the client secret entry, as in BRAT, and name the entry that holds the tokens. */
 	private keychainFields(el: HTMLElement) {
 		const n = this.s.keychainNames;
-		const picker = (name: string, desc: string, key: "clientId" | "clientSecret") =>
-			new Setting(el).setName(name).setDesc(desc).addComponent((c) =>
-				new SecretComponent(this.app, c).setValue(n[key]).onChange(async (id) => {
-					await this.plugin.setKeychainName(key, id ?? "");
-					this.display();
-				}));
-		picker("OAuth client ID", "Pick or create the Keychain entry that holds your client ID.", "clientId");
-		picker("OAuth client secret", "Pick or create the Keychain entry that holds your client secret.", "clientSecret");
+		new Setting(el).setName("OAuth client secret").setDesc("Pick or create the Keychain entry that holds your client secret.").addComponent((c) =>
+			new SecretComponent(this.app, c).setValue(n.clientSecret).onChange(async (id) => {
+				await this.plugin.setKeychainName("clientSecret", id ?? "");
+				this.display();
+			}));
 		const inFile = this.s.tokensLocation === "file";
 		new Setting(el)
 			.setName("Sign-in tokens")

@@ -51,6 +51,8 @@ export interface PluginSettings {
 	secretsBackend: SecretsBackend;
 	/** Keychain entry names, used when secretsBackend is "os". Names only, never the secrets. */
 	keychainNames: KeychainNames;
+	/** With the Keychain: the OAuth client ID. It is public, so it is a setting. (The name `clientId` is taken by an old data.json field.) */
+	oauthClientId: string;
 	/** With the Keychain: keep the sign-in tokens there (this device) or in secrets.json (syncs, so a phone can use them). */
 	tokensLocation: TokensLocation;
 
@@ -112,6 +114,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 
 	secretsBackend: "file",
 	keychainNames: { ...DEFAULT_KEYCHAIN_NAMES },
+	oauthClientId: "",
 	tokensLocation: "keychain",
 
 	listMappings: [],

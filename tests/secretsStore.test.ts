@@ -11,7 +11,7 @@ const load = (Module as any)._load;
 };
 const { createSecretsStore } = require("../src/secretsStore") as typeof import("../src/secretsStore");
 
-const names = { clientId: "cid", clientSecret: "csec", tokens: "tok" };
+const names = { clientSecret: "csec", tokens: "tok" };
 const TOKENS = { accessToken: "a", refreshToken: "r", expiresAt: 1 };
 
 function fakeApp() {
@@ -31,28 +31,28 @@ function fakeApp() {
 	return { app: app as any, keychain, files };
 }
 
-test("Keychain with tokens in the Keychain keeps all three entries there and no file", async () => {
+test("Keychain with tokens in the Keychain keeps the secret and tokens there, no file, and leaves the client ID to settings", async () => {
 	const { app, keychain, files } = fakeApp();
 	const store = createSecretsStore("os", app, "dir", () => names, "keychain");
 	await store.save({ clientId: "id", clientSecret: "sec", tokens: TOKENS });
-	assert.equal(keychain.cid, "id");
 	assert.equal(keychain.csec, "sec");
 	assert.deepEqual(JSON.parse(keychain.tok), TOKENS);
+	assert.deepEqual(Object.keys(keychain).sort(), ["csec", "tok"], "no entry for the client ID");
 	assert.deepEqual(Object.keys(files), []);
-	assert.deepEqual(await store.load(), { clientId: "id", clientSecret: "sec", tokens: TOKENS });
+	assert.deepEqual(await store.load(), { clientId: "", clientSecret: "sec", tokens: TOKENS });
 });
 
-test("Keychain with tokens in the file keeps the tokens out of the Keychain and the client out of the file", async () => {
+test("Keychain with tokens in the file keeps the tokens out of the Keychain and the client secret out of the file", async () => {
 	const { app, keychain, files } = fakeApp();
 	const store = createSecretsStore("os", app, "dir", () => names, "file");
 	await store.save({ clientId: "id", clientSecret: "sec", tokens: TOKENS });
-	assert.equal(keychain.cid, "id");
+	assert.equal(keychain.csec, "sec");
 	assert.equal(keychain.tok, undefined);
 	const written = JSON.parse(files["dir/secrets.json"]);
 	assert.deepEqual(written.tokens, TOKENS);
 	assert.equal(written.clientId, "");
 	assert.equal(written.clientSecret, "");
-	assert.deepEqual(await store.load(), { clientId: "id", clientSecret: "sec", tokens: TOKENS });
+	assert.deepEqual(await store.load(), { clientId: "", clientSecret: "sec", tokens: TOKENS });
 });
 
 test("a second device with the same file and its own Keychain entries reuses the tokens", async () => {
@@ -60,18 +60,17 @@ test("a second device with the same file and its own Keychain entries reuses the
 	await createSecretsStore("os", desktop.app, "dir", () => names, "file").save({ clientId: "id", clientSecret: "sec", tokens: TOKENS });
 	const phone = fakeApp();
 	phone.files["dir/secrets.json"] = desktop.files["dir/secrets.json"];
-	phone.keychain.cid = "id";
 	phone.keychain.csec = "sec";
 	const loaded = await createSecretsStore("os", phone.app, "dir", () => names, "file").load();
 	assert.deepEqual(loaded.tokens, TOKENS);
-	assert.equal(loaded.clientId, "id");
+	assert.equal(loaded.clientSecret, "sec");
 });
 
-test("an empty client ID never overwrites a chosen Keychain entry", async () => {
+test("an empty client secret never overwrites a chosen Keychain entry", async () => {
 	const { app, keychain } = fakeApp();
-	keychain.cid = "chosen";
+	keychain.csec = "chosen";
 	await createSecretsStore("os", app, "dir", () => names, "keychain").save({ clientId: "", clientSecret: "", tokens: null });
-	assert.equal(keychain.cid, "chosen");
+	assert.equal(keychain.csec, "chosen");
 });
 
 test("clearing the Keychain store empties only the tokens entry", async () => {
@@ -80,7 +79,6 @@ test("clearing the Keychain store empties only the tokens entry", async () => {
 	await store.save({ clientId: "id", clientSecret: "sec", tokens: TOKENS });
 	await store.clear();
 	assert.equal(keychain.tok, "");
-	assert.equal(keychain.cid, "id");
 	assert.equal(keychain.csec, "sec");
 	assert.equal((await store.load()).tokens, null);
 });

@@ -1,13 +1,14 @@
-/** Names of the Obsidian Keychain entries (Settings → Keychain) that hold the sign-in. No Obsidian imports, so tests can run it. */
+/**
+ * Names of the Obsidian Keychain entries (Settings → Keychain) that hold the sign-in. No Obsidian imports, so tests can run it.
+ * The client ID is not here: it is public (it is in Google's sign-in URL), so it stays a normal setting.
+ */
 export interface KeychainNames {
-	clientId: string;
 	clientSecret: string;
 	/** The access and refresh tokens, as JSON. The plugin writes this entry. Change the name to keep a second sign-in. */
 	tokens: string;
 }
 
 export const DEFAULT_KEYCHAIN_NAMES: KeychainNames = {
-	clientId: "tasknotes-google-tasks-client-id",
 	clientSecret: "tasknotes-google-tasks-client-secret",
 	tokens: "tasknotes-google-tasks-tokens",
 };
