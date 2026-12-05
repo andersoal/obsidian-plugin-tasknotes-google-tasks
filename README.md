@@ -122,7 +122,7 @@ Besides the frontmatter, the plugin keeps its own record of every linked pair (s
 For each linked pair, the plugin remembers what both sides looked like after the last sync:
 
 - If only one side changed, that side's version is copied to the other side.
-- If both sides changed, the most recently modified side wins.
+- If both sides changed, the most recently modified side wins by default. **When both sides changed** can instead make Obsidian, or Google, always win.
 
 ### Moving tasks between lists
 

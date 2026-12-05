@@ -251,7 +251,7 @@ export class SyncEngine {
 		const held = completeAction === "hold";
 		if (held) lf = { ...lf, status: rf.status };
 
-		const decision = resolve(lf, rf, rec?.fingerprint, local.modified, Date.parse(r.task.updated) || 0);
+		const decision = resolve(lf, rf, rec?.fingerprint, local.modified, Date.parse(r.task.updated) || 0, this.settings.conflictPolicy);
 
 		if (decision.kind === "push") {
 			let listId = r.listId;
