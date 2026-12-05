@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { TFile, TFolder } from "obsidian";
 import type { App } from "obsidian";
+import { refresh } from "../src/google/auth";
+import { SignInEndedError } from "../src/google/authErrors";
 import { TasksApi, type GoogleTask } from "../src/google/tasksApi";
 import { DEFAULT_SETTINGS, type PluginSettings } from "../src/settings";
 import { SyncEngine, type SyncSummary } from "../src/sync/engine";
@@ -463,6 +465,31 @@ test("Excluded headings stay out of Google and survive a pull", async (c) => {
 	assert.match(c.body("Excluded"), /intro changed in google/);
 	assert.match(c.body("Excluded"), /secret text/, "excluded section kept");
 }, { excludeHeadings: "Private" });
+
+// ---- Auth ---------------------------------------------------------------------
+// These two call Google's token endpoint only. They don't touch any list.
+
+test("Auth: a refresh token Google no longer accepts gives a clear SignInEndedError", async () => {
+	const client = { clientId: creds.clientId, clientSecret: creds.clientSecret };
+	const bogus = { accessToken: "", refreshToken: "1//0-not-a-real-refresh-token", expiresAt: 0, issuedAt: Date.now() - 8 * 86_400_000 };
+	await assert.rejects(() => refresh(client, bogus), (e: unknown) => {
+		assert.ok(e instanceof SignInEndedError, "the error type is SignInEndedError, not a raw HTTP error");
+		assert.match((e as Error).message, /^Google ended your sign-in\. Sign in again/);
+		assert.match((e as Error).message, /Testing mode/, "8 days after sign-in, the message names Testing mode");
+		assert.doesNotMatch((e as Error).message, /invalid_grant|token endpoint/, "no raw Google error text");
+		return true;
+	});
+});
+
+test("Auth: a valid refresh gives a new access token and keeps the sign-in date", async () => {
+	const client = { clientId: creds.clientId, clientSecret: creds.clientSecret };
+	const issuedAt = Date.now() - 3 * 86_400_000;
+	const fresh = await refresh(client, { accessToken: "", refreshToken: creds.tokens.refreshToken, expiresAt: 0, issuedAt });
+	assert.ok(fresh.accessToken.length > 20);
+	assert.ok(fresh.expiresAt > Date.now());
+	assert.equal(fresh.issuedAt, issuedAt, "issuedAt carries over");
+	assert.equal(fresh.refreshToken, creds.tokens.refreshToken);
+});
 
 // ---- Run ----------------------------------------------------------------------
 

@@ -1,5 +1,6 @@
 import { Notice, Platform, Plugin, TAbstractFile, TFile } from "obsidian";
 import { refresh, revoke, signIn } from "./google/auth";
+import { SignInEndedError } from "./google/authErrors";
 import { TasksApi } from "./google/tasksApi";
 import { createSecretsStore, DEFAULT_SECRETS, Secrets, SecretsBackend, SecretsStore } from "./secretsStore";
 import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
@@ -28,6 +29,10 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	private secretsStore!: SecretsStore;
 	api!: TasksApi;
 	private syncing = false;
+	/** Google ended the sign-in. Auto syncs pause until the user signs in again, because retrying can never work. */
+	signInEnded = false;
+	/** Parallel API calls share one token refresh. */
+	private refreshInFlight: Promise<string> | null = null;
 	private intervalId: number | null = null;
 	private statusBar!: HTMLElement;
 	private changeTimer: number | null = null;
@@ -228,9 +233,26 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		const t = this.secrets.tokens;
 		if (!t) throw new Error("Not signed in to Google.");
 		if (Date.now() < t.expiresAt) return t.accessToken;
-		this.secrets.tokens = await refresh(this.client(), t);
+		if (!this.refreshInFlight) {
+			this.refreshInFlight = this.refreshTokens(t).finally(() => { this.refreshInFlight = null; });
+		}
+		return this.refreshInFlight;
+	}
+
+	private async refreshTokens(t: NonNullable<typeof this.secrets.tokens>): Promise<string> {
+		const fresh = await refresh(this.client(), t);
+		this.secrets.tokens = fresh;
 		await this.saveSecrets();
-		return this.secrets.tokens.accessToken;
+		this.signInEnded = false;
+		return fresh.accessToken;
+	}
+
+	/** Tell the user once (or on a manual sync) why syncing stopped, and pause the automatic syncs. */
+	private handleSignInEnded(e: SignInEndedError, interactive: boolean) {
+		const first = !this.signInEnded;
+		this.signInEnded = true;
+		console.error(`[tasknotes-google-tasks] ${e.message}`);
+		if (first || interactive) new Notice(`Google Tasks: ${e.message}`, 30_000);
 	}
 
 	private client() {
@@ -242,6 +264,8 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			new Notice("Opening Google sign-in in your browser…");
 			this.secrets.tokens = await signIn(this.client());
 			await this.saveSecrets();
+			this.signInEnded = false;
+			this.updateStatusBar();
 			new Notice("Signed in to Google Tasks.");
 			await this.refreshLists();
 		} catch (e) {
@@ -287,6 +311,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	/** `interactive` syncs (command, ribbon, button) run even when automatic sync is paused on this device. */
 	async sync(interactive: boolean): Promise<SyncSummary | null> {
 		if (!interactive && !this.syncHere) return null;
+		if (!interactive && this.signInEnded) return null;
 		if (this.syncing) {
 			if (interactive) new Notice("A Google Tasks sync is already running.");
 			return null;
@@ -315,6 +340,10 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			}
 			return s;
 		} catch (e) {
+			if (e instanceof SignInEndedError) {
+				this.handleSignInEnded(e, interactive);
+				return null;
+			}
 			// Log text, not the Error object: log collectors such as Logstravaganza serialize an Error as "{}".
 			console.error(`[tasknotes-google-tasks] sync failed: ${errorMessage(e)}${e instanceof Error && e.stack ? `\n${e.stack}` : ""}`);
 			new Notice(`Google Tasks sync failed: ${errorMessage(e)}`, 10_000);
@@ -365,7 +394,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	private updateStatusBar(text?: string) {
 		this.statusBar.toggle(this.settings.showStatusBar && this.syncHere);
 		const last = this.lastSync ? new Date(this.lastSync).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "never";
-		this.statusBar.setText(`Google Tasks: ${text ?? last}`);
+		this.statusBar.setText(`Google Tasks: ${text ?? (this.signInEnded ? "sign in needed" : last)}`);
 	}
 }
 

@@ -136,7 +136,7 @@ Each per-task step runs inside `guard()`, so one failing task is reported and do
 2. Open the consent URL with PKCE (`S256`), `access_type=offline` and `prompt=consent`, so a refresh token is always issued.
 3. Receive the code on the loopback redirect, check `state`, and exchange the code plus verifier for tokens.
 
-The OAuth client and tokens live in the secrets store (`secrets.json` next to `data.json`, or Obsidian's own secret storage, which is per device), not in `data.json`. `getAccessToken()` refreshes them about 60 seconds before expiry and persists any rotated refresh token. All HTTP goes through Obsidian's `requestUrl`, which avoids CORS and works on mobile. That is why only the initial sign-in needs the desktop app.
+The OAuth client and tokens live in the secrets store (`secrets.json` next to `data.json`, or Obsidian's own secret storage, which is per device), not in `data.json`. `getAccessToken()` refreshes them about 60 seconds before expiry and persists any rotated refresh token. Parallel API calls share one refresh. The token set also records `issuedAt`, the time of the sign-in. If Google answers a refresh with `invalid_grant`, the sign-in ended and refreshing again can never work. `refresh()` then throws `SignInEndedError`, with a message that names the likely cause (`authErrors.ts`). `main.ts` shows that message once, pauses the automatic syncs until the user signs in again, and shows "sign in needed" in the status bar. All HTTP goes through Obsidian's `requestUrl`, which avoids CORS and works on mobile. That is why only the initial sign-in needs the desktop app.
 
 Users bring their own OAuth client. A shared client ID would need Google's verification for the Tasks scope, and would share quota across every user.
 

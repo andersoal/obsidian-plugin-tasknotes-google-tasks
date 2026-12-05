@@ -177,7 +177,7 @@ With **Ask me**, the completion or deletion waits, and a window asks once. Reope
 
 ## Troubleshooting
 
-- **"Not signed in" after a week**: your OAuth app is in Testing mode. Publish it (see step 3 above) and sign in again.
+- **"Google ended your sign-in"**: the plugin shows a notice with the likely cause. It pauses the automatic syncs and shows "sign in needed" in the status bar. The most common cause is an OAuth app in Testing mode, which ends sign-in after 7 days. Publish the app (see step 3 above) and sign in again. Other causes: you revoked the app's access, you reset the client secret, or you did not use the plugin for 6 months. The notice says how many days the sign-in lasted. A sign-in from an older version has no date, so the notice lists the common causes instead.
 - **"Google did not return a refresh token"**: remove the app at <https://myaccount.google.com/permissions> and sign in again.
 - **A task doesn't sync**: check that the note is a TaskNotes task (it has the task tag or property) and has a context mapped to an enabled list.
 - Detailed logs go to the developer console (`Ctrl/Cmd+Shift+I`), prefixed with `[tasknotes-google-tasks]`. Debug-level messages may need "Verbose" enabled in the console.
