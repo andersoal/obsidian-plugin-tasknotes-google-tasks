@@ -111,7 +111,7 @@ export class TasksApi {
 	}
 
 	/** All tasks in a list, including completed, hidden (cleared) and deleted ones. */
-	async listTasks(listId: string): Promise<GoogleTask[]> {
+	async listTasks(listId: string, updatedMin?: string): Promise<GoogleTask[]> {
 		const out: GoogleTask[] = [];
 		let pageToken: string | undefined;
 		do {
@@ -121,6 +121,7 @@ export class TasksApi {
 				showHidden: "true",
 				showDeleted: "true",
 			};
+			if (updatedMin) q.updatedMin = updatedMin;
 			if (pageToken) q.pageToken = pageToken;
 			const page = await this.call<{ items?: GoogleTask[]; nextPageToken?: string }>(
 				"GET", `/lists/${encodeURIComponent(listId)}/tasks`, q);

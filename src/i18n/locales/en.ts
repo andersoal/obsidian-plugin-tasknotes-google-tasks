@@ -295,4 +295,10 @@ export const en = {
 	"sync.pause.desc": "0 means no pause (Google's default). A pause spreads the requests of a large sync over more time. When Google answers that you sent too many requests, the plugin waits and tries again, whatever you set here.",
 	"sync.listsPerSync.name": "Lists to check in each sync",
 	"sync.listsPerSync.desc": "0 means all lists (Google's default). A number such as 2 makes each sync check only that many lists, in turn, so a large account is read in parts. A task in a list that this sync skips waits for that list's turn. Notes are still created and moved to any mapped list.",
+	"sync.fetch.name": "Read from Google",
+	"sync.fetch.all": "Every task, each sync (Google's default)",
+	"sync.fetch.changed": "Only what changed",
+	"sync.fetch.desc": "Only what changed asks Google for the tasks that changed since the last read, and keeps a copy of the rest in sync-state.json. It is faster for large lists. A whole list is read again from time to time, and after any error.",
+	"sync.fullCheck.name": "Read whole lists again every (hours)",
+	"sync.fullCheck.desc": "24 by default. 0 reads every whole list on each sync.",
 } as const;

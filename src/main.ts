@@ -180,9 +180,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	async saveSettings() {
-		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, listCursor, ...config } = this.settings;
+		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, listCursor, remoteCache, ...config } = this.settings;
 		// State first: if we stop between the two writes, the records are saved and data.json still holds a stale copy that the next load ignores.
-		await this.syncStateStore.save({ records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, listCursor });
+		await this.syncStateStore.save({ records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, listCursor, remoteCache });
 		await this.saveData(config);
 		this.savedJson = JSON.stringify(this.settings);
 	}
@@ -530,7 +530,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	 * secrets.json is never offered.
 	 */
 	async copyJson(which: "settings" | "state") {
-		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, listCursor, ...config } = this.settings;
+		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, listCursor, remoteCache, ...config } = this.settings;
 		const data = which === "settings" ? config : { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, listCursor };
 		await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
 		new Notice(t(which === "settings" ? "notice.copiedSettingsJson" : "notice.copiedStateJson"));

@@ -1,6 +1,7 @@
 import type { App } from "obsidian";
 import type { GoogleTask, TasksApi, TaskWrite } from "../google/tasksApi";
 import type { ListMapping, NewList, PluginSettings } from "../settings";
+import { CURSOR_MARGIN_MS, mergeDelta, needsFullCheck, toMap } from "./delta";
 import { activeMappings, MAX_LISTS_PER_SYNC, mergeLists, pickListSlice, planListCreations } from "./lists";
 export { activeMappings, mergeLists };
 import { resolveConfig, TaskNotesConfig } from "../tasknotes/config";
@@ -149,7 +150,7 @@ export class SyncEngine {
 		// Remote snapshot
 		const remote = new Map<string, RemoteEntry>();
 		for (const m of slice) {
-			for (const t of await this.api.listTasks(m.listId)) {
+			for (const t of await this.fetchList(m.listId)) {
 				remote.set(t.id, { task: t, listId: m.listId, context: listToContext.get(m.listId)! });
 			}
 		}
@@ -344,6 +345,34 @@ export class SyncEngine {
 	private event(line: string) {
 		this.summary.events.push(line);
 		this.log(line);
+	}
+
+	/**
+	 * Every task of one list, in the state Google has now. With "changed", a whole read happens when there is no cache or it is old.
+	 * Otherwise only the changes (deleted tasks too) come from Google, and they replace the remembered copies.
+	 * Any error in a change read falls back to a whole read.
+	 */
+	private async fetchList(listId: string): Promise<GoogleTask[]> {
+		if (this.settings.fetchMode !== "changed") {
+			if (Object.keys(this.settings.remoteCache).length) this.settings.remoteCache = {};
+			return this.api.listTasks(listId);
+		}
+		const started = Date.now();
+		const entry = this.settings.remoteCache[listId];
+		if (entry && !needsFullCheck(entry, started, this.settings.fullCheckHours)) {
+			try {
+				const changed = await this.api.listTasks(listId, new Date(entry.cursor).toISOString());
+				const tasks = mergeDelta(entry.tasks, changed);
+				this.settings.remoteCache[listId] = { ...entry, tasks, cursor: started - CURSOR_MARGIN_MS };
+				this.log(`Read ${changed.length} changed task(s) of a list, not the whole list.`);
+				return Object.values(tasks);
+			} catch (e) {
+				this.log(`Reading only the changes failed (${e instanceof Error ? e.message : String(e)}). Reading the whole list.`);
+			}
+		}
+		const tasks = await this.api.listTasks(listId);
+		this.settings.remoteCache[listId] = { tasks: toMap(tasks), cursor: started - CURSOR_MARGIN_MS, fullAt: started };
+		return tasks;
 	}
 
 	private async guard(label: string, fn: () => Promise<void>) {

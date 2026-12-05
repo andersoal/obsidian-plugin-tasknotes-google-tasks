@@ -2,6 +2,7 @@ import { normalizePath, Vault } from "obsidian";
 import { readJsonObject } from "./safeJson";
 import type { ListMapping } from "./settings";
 import type { PendingSubtaskDecision, SyncLogEntry, SyncRecord } from "./sync/model";
+import type { RemoteCache } from "./sync/delta";
 
 /** Internal sync bookkeeping: what's linked, what's been deliberately unlinked, and the Google lists. */
 export interface SyncState {
@@ -20,9 +21,11 @@ export interface SyncState {
 	listMappings: ListMapping[];
 	/** Where the next sync starts when it checks only some of the lists. */
 	listCursor: number;
+	/** Tasks remembered per list, only while "Read from Google" is "changed". */
+	remoteCache: RemoteCache;
 }
 
-export const DEFAULT_SYNC_STATE: SyncState = { records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {}, syncLog: [], listMappings: [], listCursor: 0 };
+export const DEFAULT_SYNC_STATE: SyncState = { records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {}, syncLog: [], listMappings: [], listCursor: 0, remoteCache: {} };
 
 const FILE_NAME = "sync-state.json";
 

@@ -92,6 +92,7 @@ Rules:
 - **Command palette → "Sync with Google Tasks"**, the ribbon icon, or **Sync now** in the settings.
 - **Sync automatically** runs every *X* minutes (5 by default). **Sync interval (minutes)** changes the interval.
 - **Pause between Google requests** is 0 by default (no pause). A number of milliseconds spreads a large sync over more time. If Google answers that you sent too many requests, the plugin waits and tries again, with any setting.
+- **Read from Google** is **Every task, each sync** by default. **Only what changed** asks Google for the tasks that changed since the last read (deleted tasks too), and keeps a copy of the other tasks in `sync-state.json`. It is faster for large lists. A whole list is read again after **Read whole lists again every (hours)** (24 by default, 0 for every sync), the first time, and after any error. Google can return a change after a short delay, so each read starts 5 minutes before the last one.
 - **Lists to check in each sync** is 0 by default (all lists). A number such as 2 makes each sync check only that many lists, in turn, so a large account is read in parts. A task in a skipped list waits for its turn.
 - **Sync when tasks change** (on by default) syncs about 3 seconds after you create, edit, rename or delete a task note, so you don't have to wait for the interval. Edits made by the sync itself don't trigger another sync.
 - **Sync when Obsidian starts** runs a sync once the vault has finished indexing.
@@ -248,6 +249,8 @@ Every setting, its default, and where to read more. The settings screen groups t
 | Sync | Sync automatically | On | [Syncing](#syncing) |
 | Sync | Sync interval (minutes) | 5 | [Syncing](#syncing) |
 | Sync | Pause between Google requests | 0 | [Syncing](#syncing) |
+| Sync | Read from Google | Every task | [Syncing](#syncing) |
+| Sync | Read whole lists again every (hours) | 24 | [Syncing](#syncing) |
 | Sync | Lists to check in each sync | 0 (all) | [Syncing](#syncing) |
 | Sync | Sync when tasks change | On | [Syncing](#syncing) |
 | Sync | Sync when Obsidian starts | On | [Syncing](#syncing) |

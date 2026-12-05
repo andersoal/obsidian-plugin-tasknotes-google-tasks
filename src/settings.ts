@@ -2,6 +2,7 @@ import type { ConflictPolicy, DateMapping, ParentAction, PendingSubtaskDecision,
 import type { SecretsBackend, TokensLocation } from "./secretsStore";
 import { DEFAULT_KEYCHAIN_NAMES, KeychainNames } from "./keychainNames";
 import type { StatusStyle } from "./status";
+import type { RemoteCache } from "./sync/delta";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
 export interface ListMapping {
@@ -52,6 +53,12 @@ export interface PluginSettings {
 	listsPerSync: number;
 	/** Where the next sync starts in the rotation of lists. Saved in sync-state.json. */
 	listCursor: number;
+	/** "all" reads every task of a list on each sync (Google's default). "changed" asks Google for changes since the last read. */
+	fetchMode: "all" | "changed";
+	/** With fetchMode "changed", how often a whole list is read again to catch what a change read cannot. 0 means always. */
+	fullCheckHours: number;
+	/** The tasks remembered per list for fetchMode "changed". Saved in sync-state.json. */
+	remoteCache: RemoteCache;
 	syncOnStartup: boolean;
 	/** Sync shortly after a task note is created, edited, renamed or deleted. */
 	syncOnChange: boolean;
@@ -127,6 +134,9 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	requestPauseMs: 0,
 	listsPerSync: 0,
 	listCursor: 0,
+	fetchMode: "all",
+	fullCheckHours: 24,
+	remoteCache: {},
 	syncOnStartup: true,
 	syncOnChange: true,
 	showStatusBar: true,
