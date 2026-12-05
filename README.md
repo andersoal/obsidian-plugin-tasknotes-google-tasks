@@ -115,6 +115,8 @@ googleTaskListId: MDk4NzY1NDMy
 
 Google's task ID never changes when you rename a task, and frontmatter moves with the file when you rename it in Obsidian. Renaming either side therefore just syncs the new title across. Don't copy these properties to another note. If two notes share an ID, the second one becomes a new task.
 
+Besides the frontmatter, the plugin keeps its own record of every linked pair (so it can tell what changed since the last sync) in `sync-state.json`, next to `data.json` in `.obsidian/plugins/tasknotes-google-tasks/`. It's separate from the settings in `data.json` because it's internal bookkeeping, not something you edit — and it's the file "Reset sync state" below clears.
+
 ### Conflicts
 
 For each linked pair, the plugin remembers what both sides looked like after the last sync:
