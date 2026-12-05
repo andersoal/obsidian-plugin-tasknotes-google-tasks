@@ -30,6 +30,33 @@ export class SettingsTab extends PluginSettingTab {
 		scroller.scrollTop = scrollTop;
 	}
 
+	/**
+	 * The settings as Markdown, for a person who configures with a chat or an agent. It reads the screen,
+	 * so the names, hints and current values always match what the user sees, with nothing to keep in step.
+	 * Secrets never appear: the two OAuth fields are skipped, and the sign-in status shows no token.
+	 */
+	toMarkdown(): string {
+		this.display();
+		const out = ["# TaskNotes Google Tasks Sync: settings", "", "Each line is: setting name, current value, then its hint. To act on lists from a script, see docs/AUTOMATION.md in the plugin repository.", ""];
+		const secret = new Set(["OAuth client ID", "OAuth client secret"]);
+		for (const item of Array.from(this.containerEl.querySelectorAll<HTMLElement>(".setting-item"))) {
+			const name = item.querySelector(".setting-item-name")?.textContent?.trim() ?? "";
+			const desc = item.querySelector(".setting-item-description")?.textContent?.trim() ?? "";
+			if (item.hasClass("setting-item-heading")) { out.push("", `## ${name}`, ""); continue; }
+			const values: string[] = [];
+			if (!secret.has(name)) {
+				for (const c of Array.from(item.querySelectorAll<HTMLElement>(".setting-item-control input, .setting-item-control select"))) {
+					if (c instanceof HTMLSelectElement) values.push(c.selectedOptions[0]?.text ?? "");
+					else if (c instanceof HTMLInputElement && c.type === "checkbox") values.push(c.checked ? "on" : "off");
+					else if (c instanceof HTMLInputElement && c.type === "text") values.push(c.value || "(empty)");
+				}
+			}
+			const shown = values.filter((v, k) => v !== values[k - 1]); // a dropdown can appear twice in the DOM
+			out.push(`- **${name}**${shown.length ? `: ${shown.join(" / ")}` : ""}${desc ? ` — ${desc}` : ""}`);
+		}
+		return out.join("\n").replace(/\n{3,}/g, "\n\n") + "\n";
+	}
+
 	/** The element that scrolls the settings. It is an ancestor of containerEl, not containerEl itself. */
 	private scrollParent(): HTMLElement {
 		for (let e: HTMLElement | null = this.containerEl; e; e = e.parentElement) {
@@ -289,11 +316,13 @@ export class SettingsTab extends PluginSettingTab {
 			const setting = new Setting(el)
 				.setName(m.listTitle)
 				.setDesc(problems.join(" ") || (m.enabled ? `Syncs with context “${ctx}”.` : "Not synced."))
-				.addText((t) =>
+				.addText((t) => {
 					t.setPlaceholder("context").setValue(m.context).onChange(async (v) => {
 						m.context = v.trim().replace(/^@/, "");
 						await this.save();
-					}))
+					});
+					this.suggestContexts(t.inputEl);
+				})
 				.addToggle((t) =>
 					t.setTooltip("Sync this list").setValue(m.enabled).onChange(async (v) => {
 						m.enabled = v;
@@ -329,9 +358,12 @@ export class SettingsTab extends PluginSettingTab {
 	private createListRow(el: HTMLElement) {
 		new Setting(el)
 			.setName("Create a list")
-			.setDesc("Creates a new list in Google and maps it to a context. Type the Google list name on the left and the TaskNotes context on the right, as in the lists above. The two can differ.")
+			.setDesc("Creates a new list in Google and maps it to a context. Type the Google list name on the left. On the right, pick a context from your notes or type a new one: a new context works once a note uses it. The two names can differ.")
 			.addText((t) => t.setPlaceholder("Google list name").setValue(this.newList.title).onChange((v) => { this.newList.title = v; }))
-			.addText((t) => t.setPlaceholder("context").setValue(this.newList.context).onChange((v) => { this.newList.context = v; }))
+			.addText((t) => {
+				t.setPlaceholder("context").setValue(this.newList.context).onChange((v) => { this.newList.context = v; });
+				this.suggestContexts(t.inputEl);
+			})
 			.addButton((b) => b.setButtonText("Create").setDisabled(!this.secrets.tokens).onClick(async () => {
 				if (await this.createList(this.newList.context, this.newList.title)) this.newList = { title: "", context: "" };
 			}));
@@ -344,12 +376,25 @@ export class SettingsTab extends PluginSettingTab {
 			}));
 	}
 
-	/** Contexts used in the vault that no list maps to. Each row can create its list, with its own Google list name. */
-	private unmappedContexts(el: HTMLElement) {
+	/** Every context on a task note in the vault, sorted. */
+	private usedContexts(): string[] {
 		const cfg = resolveConfig(this.app, this.s);
 		const repo = new TaskNoteRepository(this.app, cfg, this.s.idProperty, this.s.listIdProperty, this.s.linksProperty);
+		return [...repo.usedContexts()].sort();
+	}
+
+	/** Let a text field pick from the contexts in the vault. It still accepts any typed value, so a new context works. */
+	private suggestContexts(input: HTMLInputElement) {
+		const id = `tngt-contexts-${Math.random().toString(36).slice(2)}`;
+		const list = input.parentElement?.createEl("datalist", { attr: { id } });
+		for (const c of this.usedContexts()) list?.createEl("option", { attr: { value: c } });
+		input.setAttr("list", id);
+	}
+
+	/** Contexts used in the vault that no list maps to. Each row can create its list, with its own Google list name. */
+	private unmappedContexts(el: HTMLElement) {
 		const mapped = new Set(this.s.listMappings.filter((m) => m.enabled).map((m) => m.context.trim()));
-		const used = new Set([...repo.usedContexts()].filter((c) => !mapped.has(c)));
+		const used = new Set(this.usedContexts().filter((c) => !mapped.has(c)));
 		if (used.size === 0) return;
 		new Setting(el)
 			.setName("Contexts without a list")
@@ -565,6 +610,18 @@ export class SettingsTab extends PluginSettingTab {
 
 	private advancedSection(el: HTMLElement) {
 		new Setting(el).setName("Advanced").setHeading();
+		new Setting(el)
+			.setName("Copy settings as Markdown")
+			.setDesc("Copies every setting with its hint and current value, to paste into a chat or give to an agent. It holds no secret.")
+			.addButton((b) => b.setButtonText("Copy").onClick(() => void this.plugin.copySettingsMarkdown()));
+		new Setting(el)
+			.setName("Copy settings as JSON")
+			.setDesc("Copies what data.json holds: every setting and its value, as JSON. It holds no secret, only the names of the Keychain entries.")
+			.addButton((b) => b.setButtonText("Copy").onClick(() => void this.plugin.copyJson("settings")));
+		new Setting(el)
+			.setName("Copy sync state as JSON")
+			.setDesc("Copies what sync-state.json holds: the linked tasks (with note paths), ignored IDs, pending subtask questions and the sync log. It can be long. It holds no secret.")
+			.addButton((b) => b.setButtonText("Copy").onClick(() => void this.plugin.copyJson("state")));
 		new Setting(el)
 			.setName("Google task ID property")
 			.setDesc("Frontmatter key that links a note to its Google task. Changing it unlinks existing notes.")
