@@ -264,6 +264,7 @@ To remove the plugin, click **Sign out** (this revokes the plugin's access at Go
 - **A task got a new ID and lost its Gmail link**: Google refused to move it, so the plugin recreated it ([Moving tasks between lists](#moving-tasks-between-lists)). Create tasks from Gmail again to get a link.
 - **Two notes became one task, or a copied note created a new task**: two notes had the same `googleTaskId`. Delete `googleTaskId` and `googleTaskListId` from the copy.
 - **What did the last sync do?** Open the sync log: **Show sync log**, or **Sync log** under **Advanced**.
+- **A file named `sync-state.json.corrupt-…` or `secrets.json.corrupt-…` appeared**: the plugin found a damaged file, saved a copy, and started with an empty one. For `secrets.json`, sign in again. For `sync-state.json`, the next sync links your notes again from their `googleTaskId` properties. Where a note and its Google task differ, **When both sides changed** decides which side wins. Open the copy in a text editor to recover anything you need.
 - **A task doesn't sync**: check that the note is a TaskNotes task (it has the task tag or property) and has a context mapped to an enabled list.
 - Detailed logs go to the developer console (`Ctrl/Cmd+Shift+I`), prefixed with `[tasknotes-google-tasks]`. Debug-level messages may need "Verbose" enabled in the console.
 

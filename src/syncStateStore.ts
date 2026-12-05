@@ -1,4 +1,5 @@
 import { normalizePath, Vault } from "obsidian";
+import { readJsonObject } from "./safeJson";
 import type { PendingSubtaskDecision, SyncLogEntry, SyncRecord } from "./sync/model";
 
 /** Internal sync bookkeeping: what's linked, and what's been deliberately unlinked. */
@@ -31,11 +32,7 @@ export class SyncStateStore {
 	}
 
 	async load(): Promise<SyncState> {
-		try {
-			return { ...DEFAULT_SYNC_STATE, ...JSON.parse(await this.adapter.read(this.path)) };
-		} catch {
-			return { records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {}, syncLog: [] };
-		}
+		return readJsonObject(this.adapter, this.path, DEFAULT_SYNC_STATE);
 	}
 
 	async save(state: SyncState): Promise<void> {

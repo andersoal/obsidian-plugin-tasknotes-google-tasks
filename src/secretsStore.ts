@@ -1,5 +1,6 @@
 import { App, normalizePath, Vault } from "obsidian";
 import type { TokenSet } from "./google/auth";
+import { readJsonObject } from "./safeJson";
 
 /** OAuth client credentials and tokens. Kept out of data.json; see SecretsStore. */
 export interface Secrets {
@@ -38,11 +39,7 @@ export class FileSecretsStore implements SecretsStore {
 	}
 
 	async load(): Promise<Secrets> {
-		try {
-			return { ...DEFAULT_SECRETS, ...JSON.parse(await this.adapter.read(this.path)) };
-		} catch {
-			return { ...DEFAULT_SECRETS };
-		}
+		return readJsonObject(this.adapter, this.path, DEFAULT_SECRETS);
 	}
 
 	async save(secrets: Secrets): Promise<void> {
