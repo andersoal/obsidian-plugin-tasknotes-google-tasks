@@ -72,11 +72,13 @@ After you sign in (or after any sync), **Settings → Lists and contexts** shows
 1. Type the TaskNotes context it corresponds to, for example `work`. A leading `@` is ignored.
 2. Turn on the toggle.
 
+The lists section has two parts. **Your lists** shows the Google lists and the context of each. **Create lists** groups everything that creates a list, in the order you use it: the contexts without a list, then **Create a list**, then the automatic switch.
+
 Rules:
 
 - An enabled list must have a context, and a context can be used by only one list. Problems are shown in orange.
 - Under **Contexts without a list**, you'll see every context used by your task notes that no list maps to. Click **Create list** to create a Google list with the context's name and map it in one step. To use another Google list name, type it in the field next to the button first.
-- **Create a list** makes a new Google list and maps it to a context. Type the Google list name on the left (for example `Trabalho`) and the TaskNotes context on the right (for example `work`), then click **Create**. The two names can differ. The list is created at once, and it syncs from then on.
+- **Create a list** makes a new Google list and maps it to a context. Type the Google list name on the left (for example `Trabalho`) and the TaskNotes context on the right (for example `work`), then click **Create**. The context field suggests the contexts of your notes, and you can type a new one. If you leave it empty, the plugin uses the list name. The two names can differ. The list is created at once, and it syncs from then on.
 - **Create lists for new contexts automatically** is off by default. When on, each sync creates a Google list, named like the context, for every context on your notes that has none. It creates at most 3 lists per sync. The plugin never deletes lists. A typo in a context creates a stray list, so turn this on only if a script or another tool writes your contexts.
 - The plugin never creates a list when a Google list with that title already exists. It writes a line in the sync log. Map the existing list to the context instead.
 - To configure the plugin with a chat or an agent, use the **Copy** button in **Advanced** in the settings, or run the **Copy settings as Markdown** command. **Copy settings as JSON** and **Copy sync state as JSON** copy what `data.json` and `sync-state.json` hold. `secrets.json` is never offered. It copies each setting with its hint and current value, and never a secret.

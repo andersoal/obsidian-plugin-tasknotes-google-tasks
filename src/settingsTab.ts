@@ -317,6 +317,7 @@ export class SettingsTab extends PluginSettingTab {
 				this.display();
 			}));
 
+		el.createEl("h4", { cls: "tngt-subheading", text: tr("lists.sub.yours") });
 		if (this.s.listMappings.length === 0) {
 			el.createEl("p", { cls: "tngt-empty", text: tr("lists.empty") });
 		}
@@ -359,8 +360,11 @@ export class SettingsTab extends PluginSettingTab {
 			}
 		}
 
-		this.createListRow(el);
+		// Everything that creates a list sits together: the contexts that need one, then a manual list, then the automatic switch.
+		el.createEl("h4", { cls: "tngt-subheading", text: tr("lists.sub.create") });
 		this.unmappedContexts(el);
+		this.createListRow(el);
+		this.autoCreateRow(el);
 	}
 
 	private newList = { title: "", context: "" };
@@ -374,19 +378,31 @@ export class SettingsTab extends PluginSettingTab {
 		return r.ok;
 	}
 
-	/** The one place to create a list: the Google list name on the left, the TaskNotes context on the right. */
+	/** Create a list by hand: the Google list name on the left, the TaskNotes context on the right. */
 	private createListRow(el: HTMLElement) {
+		// An empty context means "the same as the list name", and the field shows that name as its placeholder.
+		let contextInput: HTMLInputElement | undefined;
+		const sameAsName = () => this.newList.title.trim() || tr("lists.contextPlaceholder");
 		new Setting(el)
 			.setName(tr("lists.create.name"))
 			.setDesc(tr("lists.create.desc"))
-			.addText((t) => t.setPlaceholder(tr("lists.create.titlePlaceholder")).setValue(this.newList.title).onChange((v) => { this.newList.title = v; }))
+			.addText((t) => t.setPlaceholder(tr("lists.create.titlePlaceholder")).setValue(this.newList.title).onChange((v) => {
+				this.newList.title = v;
+				contextInput?.setAttr("placeholder", sameAsName());
+			}))
 			.addText((t) => {
-				t.setPlaceholder(tr("lists.contextPlaceholder")).setValue(this.newList.context).onChange((v) => { this.newList.context = v; });
+				contextInput = t.inputEl;
+				t.setPlaceholder(sameAsName()).setValue(this.newList.context).onChange((v) => { this.newList.context = v; });
 				this.suggestContexts(t.inputEl);
 			})
 			.addButton((b) => b.setButtonText(tr("lists.create.button")).setDisabled(!this.secrets.tokens).onClick(async () => {
-				if (await this.createList(this.newList.context, this.newList.title)) this.newList = { title: "", context: "" };
+				const context = this.newList.context.trim() || this.newList.title.trim();
+				if (await this.createList(context, this.newList.title)) this.newList = { title: "", context: "" };
 			}));
+	}
+
+	/** The switch that lets a sync do what the rows above do by hand. */
+	private autoCreateRow(el: HTMLElement) {
 		new Setting(el)
 			.setName(tr("lists.auto.name"))
 			.setDesc(tr("lists.auto.desc", { max: MAX_LISTS_PER_SYNC }))

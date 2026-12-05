@@ -166,7 +166,7 @@ export const en = {
 	"lists.syncThis": "Sync this list",
 	"lists.forget": "Forget this list",
 	"lists.create.name": "Create a list",
-	"lists.create.desc": "Creates a new list in Google and maps it to a context. Type the Google list name on the left. On the right, pick a context from your notes or type a new one: a new context works once a note uses it. The two names can differ.",
+	"lists.create.desc": "Creates a new list in Google and maps it to a context. Type the Google list name on the left. On the right, pick a context from your notes or type a new one: a new context works once a note uses it. Leave the context empty to use the list name. The two names can differ.",
 	"lists.create.titlePlaceholder": "Google list name",
 	"lists.create.button": "Create",
 	"lists.auto.name": "Create lists for new contexts automatically",
@@ -289,4 +289,6 @@ export const en = {
 	"language.desc": "Same as TaskNotes follows the language you chose in TaskNotes. Same as Obsidian follows the language of Obsidian itself (Settings → General → Language). The text on this screen changes at once. Command names change after you reload the plugin.",
 	"language.tasknotes": "Same as TaskNotes",
 	"language.system": "Same as Obsidian",
+	"lists.sub.yours": "Your lists",
+	"lists.sub.create": "Create lists",
 } as const;
