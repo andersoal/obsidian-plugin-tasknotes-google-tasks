@@ -17,3 +17,11 @@
 	cursor: pointer;
 	user-select: text;
 }
+
+/* Names and hints in this plugin's settings can be selected and copied. Buttons, toggles and fields are not touched. */
+.tngt-settings .setting-item-name,
+.tngt-settings .setting-item-description,
+.tngt-settings p {
+	-webkit-user-select: text;
+	user-select: text;
+}
