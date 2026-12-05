@@ -8,12 +8,19 @@ An [Obsidian](https://obsidian.md) plugin that keeps [TaskNotes](https://github.
 - Google Tasks only knows "needs action" and "completed". The plugin stores other TaskNotes statuses, such as `in-progress`, in a small marker line at the end of the Google task's notes.
 - Sync runs on demand, on startup, every 5 minutes by default, and a few seconds after you change a task note.
 
+## Quick start
+
+1. Install the plugin and enable it ([Installation](#installation)).
+2. Create a Google OAuth client and sign in ([Setting up Google access](#setting-up-google-access)). This takes about 5 minutes.
+3. Map each Google list to a TaskNotes context and turn it on ([Mapping lists to contexts](#mapping-lists-to-contexts)).
+4. Click **Sync now**. Change anything else only when you need to ([Settings reference](#settings-reference)).
+
 ## Requirements
 
 - Obsidian 1.5 or later.
 - The TaskNotes plugin. It isn't strictly required, but this plugin reads TaskNotes' settings to find your tasks.
 - A Google account, plus a Google Cloud OAuth client that you create yourself. It's free. See below.
-- The **desktop** app for the one-time sign-in. After that, syncing also works on mobile if your plugin settings sync between devices.
+- The **desktop** app for the one-time sign-in. After that, syncing also works on mobile if the vault, with the plugin's `secrets.json`, syncs between devices. See **Secrets storage** below.
 
 ## Installation
 
@@ -38,13 +45,13 @@ Google requires every app that reads your tasks to have its own OAuth client. Yo
 
 1. Go to <https://console.cloud.google.com/> and create a project, or pick an existing one.
 2. Open **APIs & Services → Library**, search for **Google Tasks API** and click **Enable**.
-3. Open **APIs & Services → OAuth consent screen**:
+3. Set up the consent screen. Google's console now calls this area **Google Auth Platform**. Older consoles call it **APIs & Services → OAuth consent screen**:
    - User type: **External**.
    - Fill in an app name and your email address.
    - Scopes: add `https://www.googleapis.com/auth/tasks`.
    - Test users: add your own Google account.
-    - You can leave the app in **Testing** mode. In that mode, Google expires refresh tokens after 7 days, so you sign in again every week. To avoid that, click **Publish app**. A personal app with only you as a user doesn't need verification.
-4. Open **APIs & Services → Credentials → Create credentials → OAuth client ID**:
+   - You can leave the app in **Testing** mode. In that mode, Google ends your sign-in after 7 days, so you sign in again every week. To avoid that, open **Audience** and click **Publish app**. A personal app with only you as a user doesn't need verification.
+4. Create the client. Open **APIs & Services → Credentials → Create credentials → OAuth client ID**. In **Google Auth Platform**, this is **Clients → Create client**:
    - Application type: **Desktop app**.
    - Copy the **Client ID** and **Client secret**.
 5. In Obsidian, go to **Settings → TaskNotes Google Tasks Sync**, paste both values, and click **Sign in**. A browser tab opens. Approve access, and you'll see "Signed in" there and in Obsidian.
@@ -58,7 +65,7 @@ Switching between the two in settings moves whatever is already saved.
 
 ## Mapping lists to contexts
 
-After you sign in (or after any sync), **Settings → Lists and contexts** shows every Google Tasks list on your account. For each list you want to sync:
+After you sign in (or after any sync), **Settings → Lists and contexts** shows every Google Tasks list on your account. **Refresh lists from Google** reloads that list when you add or rename a list in Google. For each list you want to sync:
 
 1. Type the TaskNotes context it corresponds to, for example `work`. A leading `@` is ignored.
 2. Turn on the toggle.
@@ -74,11 +81,11 @@ Rules:
 ## Syncing
 
 - **Command palette → "Sync with Google Tasks"**, the ribbon icon, or **Sync now** in the settings.
-- **Sync automatically** runs every *X* minutes (5 by default). You can change the interval in the settings.
+- **Sync automatically** runs every *X* minutes (5 by default). **Sync interval (minutes)** changes the interval.
 - **Sync when tasks change** (on by default) syncs about 3 seconds after you create, edit, rename or delete a task note, so you don't have to wait for the interval. Edits made by the sync itself don't trigger another sync.
 - **Sync when Obsidian starts** runs a sync once the vault has finished indexing.
 - **Only sync automatically on** names the one computer (by hostname) that runs automatic syncs. It's saved with the plugin settings, so every device sees the same choice. If the vault is open on several devices, click **Use this computer** on the one you want, and the others stop syncing on their own, including new ones. The interval, startup and on-change syncs don't run on the others, but the command, ribbon icon and **Sync now** still do. Phones and tablets have no hostname, so they can't be chosen. Leave it blank (the default) for every device to sync. Also available as the **Sync automatically only on this computer** and **Sync automatically on every device** commands.
-- The status bar shows when the last sync happened. Hide it in settings or with the **Toggle status bar sync time** command.
+- The status bar shows when the last sync happened. Hide it with **Show last sync time in status bar** or with the **Toggle status bar sync time** command.
 
 ### What syncs
 
@@ -91,6 +98,8 @@ Rules:
 | `due`, or `scheduled` if no due (date part; configurable) | Date                                    |
 | Note body                       | Notes (up to 8192 characters)                       |
 | First mapped context in `contexts` | Which list the task is in                        |
+| `projects` link to a synced task (**Both ways** subtask mode only) | The task's parent (subtask) |
+| Priority, then date (only with **Order tasks in Google by priority**) | The task's position in its list |
 
 The plugin sets `completedDate` from Google's completion time when a task becomes completed. It clears the date when someone reopens the task.
 
@@ -119,6 +128,8 @@ googleTaskListId: MDk4NzY1NDMy
 ```
 
 If the Google task has links, the note also gets them as a list in `googleTaskLinks`. An example is the email a task came from, with Gmail's "Add to Tasks". **Google task links property** renames this property. The property is informational. The plugin writes it from Google and never reads it back or sends it. Google's API can't create or change a task's links, so a task that you create in Obsidian can't point at an email. To get a real Gmail link, create the task from Gmail. The plugin then imports the task and keeps the link.
+
+Under **Advanced**, **Google task ID property** and **Google list ID property** rename these two properties. Change them only before the first sync, or the plugin no longer finds the links it already wrote.
 
 Google's task ID never changes when you rename a task, and frontmatter moves with the file when you rename it in Obsidian. Renaming either side therefore just syncs the new title across. Don't copy these properties to another note. If two notes share an ID, the second one becomes a new task.
 
@@ -155,11 +166,28 @@ TaskNotes shows a task as a subtask when its `projects` property links to the pa
 - **Both ways**: also, the first `projects` link to a synced task in the same list makes that task the parent in Google. Removing the link moves the task to the top level. A nesting change in Google updates the links. The first time the plugin sees a task, it adopts Google's existing nesting and never overwrites it. If the parent changed on both sides, **When both sides changed** decides. Under "most recently modified", Google wins, because Google doesn't record when someone moved a task. Google allows only one level and keeps a parent and its subtasks in one list. So these links stay Obsidian-only. They are: a link to a subtask, a link to a task in another list, and a link from a task with its own subtasks. The plugin never nests a task under a completed parent.
 - **Off**: no links either way.
 
+Example. This note is a subtask of the task in `Plan trip.md`:
+
+```yaml
+---
+projects:
+  - "[[Plan trip]]"
+---
+```
+
+
 In Google Tasks, what happens to a parent also happens to its subtasks. Completing a parent completes its subtasks, and Google won't reopen a subtask while its parent stays completed. Deleting a parent deletes its subtasks. Moving a parent to another list moves its subtasks too. The **Subtasks** settings choose what the plugin does when you complete, delete or move a parent from Obsidian. Each setting defaults to Google's behaviour and marks it "(Google's default)":
 
 - **Completing a parent that has open subtasks**: complete them too, move them to the top level first, or ask. A fourth option keeps the parent open in Google until you complete the subtasks.
 - **Deleting a parent that has subtasks**: delete them too (their notes then go to the trash), move them to the top level first, or ask.
 - **Moving a parent to another list**: its subtasks move with it, and their notes get the new context. The other option moves them to the top level, where they stay.
+
+| Setting | Options (default first) |
+| --- | --- |
+| **Completing a parent that has open subtasks** | Complete its subtasks too (Google's default) · Move open subtasks to the top level first · Keep it open in Google until its subtasks are done · Ask me |
+| **Deleting a parent that has subtasks** | Delete its subtasks too (Google's default) · Move its subtasks to the top level first · Ask me |
+| **Moving a parent to another list** | Its subtasks move with it (Google's default) · Its subtasks move to the top level and stay |
+
 
 With **Ask me**, the completion or deletion waits, and a window asks once. Reopen any you dismissed with the **Pending subtask decisions** command. Your answer applies at the next sync. Completing or deleting a parent in Google itself is Google's own action, so the plugin just mirrors the result.
 
@@ -175,10 +203,65 @@ With **Ask me**, the completion or deletion waits, and a window asks once. Reope
 - **Sync log** (or the **Show sync log** command): lists what the last 50 syncs that changed something did, task by task, plus any errors. It's kept in `sync-state.json`, and a sync that changes nothing adds no entry, so it doesn't cause extra file writes.
 - **Reset sync state**: forgets the last-sync snapshot and keeps the frontmatter links. Use it to get past the deletion safety net on purpose. A deletion that the safety net blocked can go through on the next sync.
 
+## Settings reference
+
+Every setting, its default, and where to read more. The settings screen groups them in the same sections.
+
+| Section | Setting | Default | Details |
+| --- | --- | --- | --- |
+| Google account | Secrets storage | secrets.json (file, syncs) | [Setting up Google access](#setting-up-google-access) |
+| Sync | Sync automatically | On | [Syncing](#syncing) |
+| Sync | Sync interval (minutes) | 5 | [Syncing](#syncing) |
+| Sync | Sync when tasks change | On | [Syncing](#syncing) |
+| Sync | Sync when Obsidian starts | On | [Syncing](#syncing) |
+| Sync | Only sync automatically on | Blank (every device) | [Syncing](#syncing) |
+| Sync | Show last sync time in status bar | On | [Syncing](#syncing) |
+| Behaviour | Google Tasks date | Due date, or scheduled date if there's no due date | [Dates](#dates) |
+| Behaviour | Sync note body | On | [Other options](#other-options) |
+| Behaviour | When both sides changed | Most recently modified side wins | [Conflicts](#conflicts) |
+| Behaviour | Order tasks in Google by priority | Off | [Other options](#other-options) |
+| Behaviour | Headings to exclude from sync | Blank | [Other options](#other-options) |
+| Behaviour | Synced section heading | Blank | [Other options](#other-options) |
+| Behaviour | Propagate deletions | On | [Deletions](#deletions) |
+| Behaviour | When a synced note is deleted in Obsidian | Delete the Google task | [Deletions](#deletions) |
+| Behaviour | Include completed tasks when linking | Off | [Other options](#other-options) |
+| Subtasks | Subtask links | Google → Obsidian | [Subtasks](#subtasks) |
+| Subtasks | Completing a parent that has open subtasks | Complete its subtasks too (Google's default) | [Subtasks](#subtasks) |
+| Subtasks | Deleting a parent that has subtasks | Delete its subtasks too (Google's default) | [Subtasks](#subtasks) |
+| Subtasks | Moving a parent to another list | Its subtasks move with it (Google's default) | [Subtasks](#subtasks) |
+| TaskNotes | Use TaskNotes settings | On | [Other options](#other-options) |
+| Advanced | Google task ID property | `googleTaskId` | [How tasks stay linked](#how-tasks-stay-linked) |
+| Advanced | Google list ID property | `googleTaskListId` | [How tasks stay linked](#how-tasks-stay-linked) |
+| Advanced | Google task links property | `googleTaskLinks` | [How tasks stay linked](#how-tasks-stay-linked) |
+
+## Files and data
+
+The plugin keeps these files in `.obsidian/plugins/tasknotes-google-tasks/`:
+
+| File | Holds |
+| --- | --- |
+| `data.json` | Your settings. |
+| `sync-state.json` | The record of each linked pair, the IDs the plugin ignores, pending subtask questions and the sync log. |
+| `secrets.json` | Your OAuth client ID and secret, and your tokens. Only with the default **Secrets storage**. |
+
+The plugin adds these properties to task notes: `googleTaskId`, `googleTaskListId`, `googleTaskLinks` (the names are settings), `completedDate`, and `contexts` and `projects` links when it follows a Google list or subtask. In Google, it adds a marker line to the notes of a task with a TaskNotes status that Google doesn't have.
+
+The plugin sends data only to Google: `accounts.google.com` and `oauth2.googleapis.com` for sign-in, and `tasks.googleapis.com` for your tasks. During sign-in, a short-lived local server on `127.0.0.1` receives Google's reply.
+
+To remove the plugin, click **Sign out** (this revokes the plugin's access at Google), then uninstall it. Uninstalling deletes the files above. It keeps the properties in your notes and the tasks in Google. If you can't sign out, remove the app at <https://myaccount.google.com/permissions>.
+
+
 ## Troubleshooting
 
 - **"Google ended your sign-in"**: the plugin shows a notice with the likely cause. It pauses the automatic syncs and shows "sign in needed" in the status bar. The most common cause is an OAuth app in Testing mode, which ends sign-in after 7 days. Publish the app (see step 3 above) and sign in again. Other causes: you revoked the app's access, you reset the client secret, or you did not use the plugin for 6 months. The notice says how many days the sign-in lasted. A sign-in from an older version has no date, so the notice lists the common causes instead.
 - **"Google did not return a refresh token"**: remove the app at <https://myaccount.google.com/permissions> and sign in again.
+- **"Set a Google OAuth client ID in the plugin settings first" or "Not signed in"**: finish [Setting up Google access](#setting-up-google-access).
+- **"No lists are mapped to contexts; nothing to sync."**: turn on at least one list under **Lists and contexts**, with a context ([Mapping lists to contexts](#mapping-lists-to-contexts)).
+- **"Context … is mapped to both … and …"**: two lists use the same context. Give one list a different context.
+- **"Refusing to delete N of M linked tasks in one sync"**: the deletion safety net stopped the sync ([Deletions](#deletions)). First check that the vault finished indexing and that you did not empty a list by accident. If you want the deletions, use **Reset sync state**.
+- **A task got a new ID and lost its Gmail link**: Google refused to move it, so the plugin recreated it ([Moving tasks between lists](#moving-tasks-between-lists)). Create tasks from Gmail again to get a link.
+- **Two notes became one task, or a copied note created a new task**: two notes had the same `googleTaskId`. Delete `googleTaskId` and `googleTaskListId` from the copy.
+- **What did the last sync do?** Open the sync log: **Show sync log**, or **Sync log** under **Advanced**.
 - **A task doesn't sync**: check that the note is a TaskNotes task (it has the task tag or property) and has a context mapped to an enabled list.
 - Detailed logs go to the developer console (`Ctrl/Cmd+Shift+I`), prefixed with `[tasknotes-google-tasks]`. Debug-level messages may need "Verbose" enabled in the console.
 
@@ -188,12 +271,12 @@ With **Ask me**, the completion or deletion waits, and a window asks once. Reope
 npm install
 npm run dev        # rebuild main.js on change
 npm test           # unit tests
-npm run test:integration -- <path to data.json> [name filter]   # real Google Tasks, see below
+npm run test:integration -- <path to secrets.json> [name filter]   # real Google Tasks, see below
 npm run build      # type-check and production build
 npm run package    # build and write dist/tasknotes-google-tasks/ and a zip
 ```
 
-The integration test runs the real sync engine, with an in-memory vault. It uses two lists that it creates in your Google account (named `zz-tasknotes-it-…`) and deletes at the end. It maps only those two lists, so it never reads or changes your own lists. Pass the path to the plugin's `data.json`, or to a file with the same `clientId`, `clientSecret` and `tokens.refreshToken`. The test needs a network connection and your credentials, so it isn't part of `npm test`.
+The integration test runs the real sync engine, with an in-memory vault. It uses two lists that it creates in your Google account (named `zz-tasknotes-it-…`) and deletes at the end. It maps only those two lists, so it never reads or changes your own lists. Pass the path to the plugin's `secrets.json` (or an older `data.json` that still holds the sign-in), or to a file with the same `clientId`, `clientSecret` and `tokens.refreshToken`. The test needs a network connection and your credentials, so it isn't part of `npm test`.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organised, and [docs/PUBLISHING.md](docs/PUBLISHING.md) for releases.
 

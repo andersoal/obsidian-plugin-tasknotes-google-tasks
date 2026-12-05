@@ -140,6 +140,27 @@ The OAuth client and tokens live in the secrets store (`secrets.json` next to `d
 
 Users bring their own OAuth client. A shared client ID would need Google's verification for the Tasks scope, and would share quota across every user.
 
+## Testing
+
+Unit tests cover the pure modules (`sync/model.ts`, `sync/lists.ts`, the sync-state split and the auth helpers). They run in plain Node and need no Google account:
+
+```bash
+npm test                  # tsx --test tests/*.test.ts
+npm run build             # type-check, then the production bundle
+```
+
+The integration test (`it/sync.it.ts`) runs the real `SyncEngine` against real Google Tasks, with an in-memory vault from `it/obsidian-shim.ts`. It is not part of `npm test`, because it needs a signed-in account:
+
+```bash
+npm run test:integration -- <path to secrets.json> [name filter]
+```
+
+- The file must hold `clientId`, `clientSecret` and `tokens.refreshToken`. That is the plugin's `secrets.json`, or an older `data.json` that still holds them. The test never prints them.
+- It creates two lists named `zz-tasknotes-it-…` and deletes them at the end. It maps only those lists, so your own lists stay untouched.
+- A name filter runs only the scenarios whose name contains the text.
+- Two scenarios (**Auth**) call only the token endpoint.
+- Not covered by any test: the settings screen, the notice and pause after a sign-in ends, and anything that needs a running Obsidian.
+
 ## Known limitations
 
 - Google has one level of subtasks, and keeps a parent and its subtasks in one list. TaskNotes models subtasks through `projects` links, and the plugin maps the two (see **Subtask links** in the README). A link Google can't represent stays Obsidian-only.

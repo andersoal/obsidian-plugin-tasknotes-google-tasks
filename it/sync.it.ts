@@ -1,6 +1,6 @@
 // Integration test: runs the real SyncEngine against real Google Tasks, with an in-memory vault.
 // It creates two throwaway lists, maps only those, and deletes them at the end, so no other list is read or touched.
-// Usage: npx tsx --tsconfig it/tsconfig.json it/sync.it.ts <path to the plugin's data.json>
+// Usage: npx tsx --tsconfig it/tsconfig.json it/sync.it.ts <path to the plugin's secrets.json (or an older data.json that still holds the sign-in)>
 // Never prints secrets.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
