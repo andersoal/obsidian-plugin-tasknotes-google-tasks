@@ -164,7 +164,7 @@ export const pt: Record<keyof typeof en, string> = {
 	"lists.syncThis": "Sincronizar esta lista",
 	"lists.forget": "Esquecer esta lista",
 	"lists.create.name": "Criar uma lista",
-	"lists.create.desc": "Cria uma lista nova no Google e a associa a um contexto. Digite o nome da lista do Google à esquerda. À direita, escolha um contexto das suas notas ou digite um novo: um contexto novo passa a valer quando uma nota o usar. Os dois nomes podem ser diferentes.",
+	"lists.create.desc": "Cria uma lista nova no Google e a associa a um contexto. Digite o nome da lista do Google à esquerda. À direita, escolha um contexto das suas notas ou digite um novo: um contexto novo passa a valer quando uma nota o usar. Deixe o contexto vazio para usar o nome da lista. Os dois nomes podem ser diferentes.",
 	"lists.create.titlePlaceholder": "Nome da lista do Google",
 	"lists.create.button": "Criar",
 	"lists.auto.name": "Criar listas automaticamente para contextos novos",

@@ -380,16 +380,24 @@ export class SettingsTab extends PluginSettingTab {
 
 	/** Create a list by hand: the Google list name on the left, the TaskNotes context on the right. */
 	private createListRow(el: HTMLElement) {
+		// An empty context means "the same as the list name", and the field shows that name as its placeholder.
+		let contextInput: HTMLInputElement | undefined;
+		const sameAsName = () => this.newList.title.trim() || tr("lists.contextPlaceholder");
 		new Setting(el)
 			.setName(tr("lists.create.name"))
 			.setDesc(tr("lists.create.desc"))
-			.addText((t) => t.setPlaceholder(tr("lists.create.titlePlaceholder")).setValue(this.newList.title).onChange((v) => { this.newList.title = v; }))
+			.addText((t) => t.setPlaceholder(tr("lists.create.titlePlaceholder")).setValue(this.newList.title).onChange((v) => {
+				this.newList.title = v;
+				contextInput?.setAttr("placeholder", sameAsName());
+			}))
 			.addText((t) => {
-				t.setPlaceholder(tr("lists.contextPlaceholder")).setValue(this.newList.context).onChange((v) => { this.newList.context = v; });
+				contextInput = t.inputEl;
+				t.setPlaceholder(sameAsName()).setValue(this.newList.context).onChange((v) => { this.newList.context = v; });
 				this.suggestContexts(t.inputEl);
 			})
 			.addButton((b) => b.setButtonText(tr("lists.create.button")).setDisabled(!this.secrets.tokens).onClick(async () => {
-				if (await this.createList(this.newList.context, this.newList.title)) this.newList = { title: "", context: "" };
+				const context = this.newList.context.trim() || this.newList.title.trim();
+				if (await this.createList(context, this.newList.title)) this.newList = { title: "", context: "" };
 			}));
 	}
 
