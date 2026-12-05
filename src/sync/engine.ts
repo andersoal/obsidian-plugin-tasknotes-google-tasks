@@ -1,7 +1,7 @@
 import type { App } from "obsidian";
 import type { GoogleTask, TasksApi, TaskWrite } from "../google/tasksApi";
-import type { PluginSettings } from "../settings";
-import { activeMappings, mergeLists } from "./lists";
+import type { ListMapping, NewList, PluginSettings } from "../settings";
+import { activeMappings, MAX_LISTS_PER_SYNC, mergeLists, planListCreations } from "./lists";
 export { activeMappings, mergeLists };
 import { resolveConfig, TaskNotesConfig } from "../tasknotes/config";
 import { LocalTask, TaskNoteRepository } from "../tasknotes/repository";
@@ -85,6 +85,33 @@ export class SyncEngine {
 		this.settings.listMappings = mergeLists(this.settings.listMappings, lists);
 	}
 
+	/** Create one Google list and map it to its context. Does not save. */
+	async createList(item: NewList): Promise<ListMapping> {
+		const list = await this.api.createTaskList(item.title);
+		const mapping: ListMapping = { listId: list.id, listTitle: list.title, context: item.context, enabled: true, present: true };
+		this.settings.listMappings.push(mapping);
+		const line = `Created Google list "${list.title}" for the context "${item.context}"`;
+		this.summary?.events.push(line);
+		this.log(line);
+		return mapping;
+	}
+
+	/** Create a list for each context in `usedContexts` that has none, at most `limit`. Does not save. Call refreshLists() first. */
+	async createLists(usedContexts: string[], limit: number): Promise<{ created: string[]; errors: string[] }> {
+		const plan = planListCreations(usedContexts, this.settings.listMappings, limit);
+		for (const n of plan.notes) this.log(n);
+		const created: string[] = [];
+		const errors: string[] = [];
+		for (const item of plan.create) {
+			try {
+				created.push((await this.createList(item)).listTitle);
+			} catch (e) {
+				errors.push(`Could not create the list "${item.title}": ${e instanceof Error ? e.message : String(e)}`);
+			}
+		}
+		return { created, errors };
+	}
+
 	async run(): Promise<SyncSummary> {
 		this.linkedThisRun = new Set();
 		this.pulledThisRun = new Set();
@@ -102,6 +129,10 @@ export class SyncEngine {
 		);
 
 		await this.refreshLists();
+		if (this.settings.createListsAutomatically) {
+			const made = await this.createLists([...this.repo.usedContexts()], MAX_LISTS_PER_SYNC);
+			this.summary.errors.push(...made.errors);
+		}
 		const active = activeMappings(this.settings.listMappings);
 		if (active.length === 0) {
 			this.log("No lists are mapped to contexts; nothing to sync.");

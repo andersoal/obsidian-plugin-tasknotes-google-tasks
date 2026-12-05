@@ -75,7 +75,11 @@ After you sign in (or after any sync), **Settings → Lists and contexts** shows
 Rules:
 
 - An enabled list must have a context, and a context can be used by only one list. Problems are shown in orange.
-- Under **Contexts without a list**, you'll see every context used by your task notes that no list maps to. Click **Create list in Google** to create a list with the same name and map it in one step.
+- Under **Contexts without a list**, you'll see every context used by your task notes that no list maps to. Click **Create list** to create a Google list with the context's name and map it in one step. To use another Google list name, type it in the field next to the button first.
+- **Create a list** makes a new Google list and maps it to a context. Type the Google list name on the left (for example `Trabalho`) and the TaskNotes context on the right (for example `work`), then click **Create**. The two names can differ. The list is created at once, and it syncs from then on.
+- **Create lists for new contexts automatically** is off by default. When on, each sync creates a Google list, named like the context, for every context on your notes that has none. It creates at most 3 lists per sync. The plugin never deletes lists. A typo in a context creates a stray list, so turn this on only if a script or another tool writes your contexts.
+- The plugin never creates a list when a Google list with that title already exists. It writes a line in the sync log. Map the existing list to the context instead.
+- A script or an agent can create and map lists through the Obsidian CLI. See [docs/AUTOMATION.md](docs/AUTOMATION.md).
 - A Google task can only be in one list. If a task note has several mapped contexts, the **first** one in its `contexts` list decides where the task goes, and the others stay on the note untouched. For example, `contexts: [home, school]` puts the task in the `home` list.
 - Task notes with no mapped context are not synced.
 - Lists that are turned off, or that have no context, are never touched.
@@ -214,6 +218,7 @@ Every setting, its default, and where to read more. The settings screen groups t
 | Google account | Secrets storage | secrets.json (file, syncs) | [Setting up Google access](#setting-up-google-access) |
 | Google account | Sign-in tokens | Keychain (this device) (Keychain only) | [Setting up Google access](#setting-up-google-access) |
 | Google account | Sign-in entry name | google-tasks-tokens (Keychain only) | [Setting up Google access](#setting-up-google-access) |
+| Lists and contexts | Create lists for new contexts automatically | Off | [Mapping lists to contexts](#mapping-lists-to-contexts) |
 | Sync | Sync automatically | On | [Syncing](#syncing) |
 | Sync | Sync interval (minutes) | 5 | [Syncing](#syncing) |
 | Sync | Sync when tasks change | On | [Syncing](#syncing) |

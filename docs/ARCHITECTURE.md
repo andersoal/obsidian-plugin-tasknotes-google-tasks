@@ -24,7 +24,7 @@ src/
     repository.ts      Reads and writes task notes (frontmatter + body)
   sync/
     model.ts           Pure logic: field normalisation, fingerprints, conflict resolution, status marker, filenames
-    lists.ts           Pure logic: merging fetched lists into mappings, validating mappings
+    lists.ts           Pure logic: merging fetched lists into mappings, validating mappings, planning which lists to create
     engine.ts          Orchestrates one sync run
 tests/
   model.test.ts        Unit tests for the pure modules (node:test via tsx)
@@ -35,6 +35,7 @@ scripts/
   package.mjs          Copies build output to dist/<id>/ and zips it
   version-bump.mjs     Keeps manifest.json / versions.json in step with `npm version`
   publish.mjs          Tags, creates the GitHub release, optionally opens the community-plugin PR
+  tngt-lists.mjs       Command-line helper: creates and maps Google lists through the Obsidian CLI (see AUTOMATION.md)
 ```
 
 `sync/model.ts` and `sync/lists.ts` import nothing from Obsidian, so they can be unit tested in plain Node. Everything that touches the vault or the network sits behind `TaskNoteRepository` and `TasksApi`.
@@ -139,6 +140,8 @@ Each per-task step runs inside `guard()`, so one failing task is reported and do
 3. Receive the code on the loopback redirect, check `state`, and exchange the code plus verifier for tokens.
 
 The OAuth client and tokens live in the secrets store, not in `data.json`. That is `secrets.json` next to `data.json`, or three named entries in Obsidian's Keychain, which belong to one vault on one device. With the Keychain, `keychainNames` in `data.json` holds the entry names, never the secrets. The client ID stays out of `data.json` too, because `data.json` is easy to share by mistake. The `tokensLocation` setting can put the tokens in `secrets.json` instead (`HybridSecretsStore`), so a phone can reuse the desktop sign-in. `usesFile` marks the stores that share `secrets.json`, and `main.ts` skips clearing the old store when the new one uses the same file. The plugin writes the tokens entry with `setSecret`. Obsidian's guide documents only the user-created flow (`SecretComponent`), so this use is public API but undocumented. Without `app.secretStorage` (Obsidian before 1.11.4), `makeSecretsStore` falls back to the file. `getAccessToken()` refreshes them about 60 seconds before expiry and persists any rotated refresh token. Parallel API calls share one refresh. The token set also records `issuedAt`, the time of the sign-in. If Google answers a refresh with `invalid_grant`, the sign-in ended and refreshing again can never work. `refresh()` then throws `SignInEndedError`, with a message that names the likely cause (`authErrors.ts`). `main.ts` shows that message once, pauses the automatic syncs until the user signs in again, and shows "sign in needed" in the status bar. All HTTP goes through Obsidian's `requestUrl`, which avoids CORS and works on mobile. That is why only the initial sign-in needs the desktop app.
+
+**Creating lists.** `checkNewList` (`lists.ts`) checks a new list: it refuses a context that already maps to a list and a title that Google already has. `SyncEngine.createList` creates one list and maps it to its context. The settings screen and the plugin's `createList` call it. A sync creates lists only if `createListsAutomatically` is on. `planListCreations` then picks one list per context on a note that no list maps to, named like the context, at most `MAX_LISTS_PER_SYNC` (3). It never creates a list whose title Google already has, because that would duplicate it. The plugin never deletes or renames lists. `changeMapping` changes the context or the sync switch of an existing list. The plugin's public functions (`createList`, `mapList`, `getLists`, `runSync`) are for scripts. `docs/AUTOMATION.md` describes them. A script must not edit `data.json` while Obsidian runs, because the plugin writes its settings from memory.
 
 **Migration.** `loadSettings` calls `splitLegacyData`, `mergeLegacyState` and `mergeLegacySecrets` (`migration.ts`). They take the legacy `records`, `ignoredRemoteIds`, `clientId`, `clientSecret` and `tokens` from `data.json` only when the target store is empty, so newer data is never overwritten. The legacy keys never stay in the settings object. `main.ts` writes `secrets.json` first. Then `saveSettings` writes `sync-state.json` before `data.json`. If the process stops between those writes, the records are already saved, and the next load ignores the stale copy in `data.json`.
 
