@@ -1,5 +1,5 @@
-import type { TokenSet } from "./google/auth";
 import type { ConflictPolicy, DateMapping, ParentAction, PendingSubtaskDecision, SubtaskLinkMode, SyncLogEntry, SyncRecord } from "./sync/model";
+import type { SecretsBackend } from "./secretsStore";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
 export interface ListMapping {
@@ -36,10 +36,6 @@ export interface TaskNotesFallback {
 }
 
 export interface PluginSettings {
-	clientId: string;
-	clientSecret: string;
-	tokens: TokenSet | null;
-
 	autoSync: boolean;
 	syncIntervalMinutes: number;
 	syncOnStartup: boolean;
@@ -49,6 +45,9 @@ export interface PluginSettings {
 	showStatusBar: boolean;
 	/** Hostname of the only computer that syncs automatically; "" means every device. */
 	syncHost: string;
+
+	/** Where OAuth credentials and tokens are kept. See secretsStore.ts. */
+	secretsBackend: SecretsBackend;
 
 	listMappings: ListMapping[];
 
@@ -71,6 +70,10 @@ export interface PluginSettings {
 	conflictPolicy: ConflictPolicy;
 	/** Sort each Google list (and each parent's subtasks) by TaskNotes priority, then date. Obsidian owns the order. */
 	orderByPriority: boolean;
+	/** Heading titles (comma-separated) whose sections are left out of the notes sent to Google, e.g. headings a daily-note plugin adds. */
+	excludeHeadings: string;
+	/** If set, only this section (first match, any heading level) is sent to Google; the rest of the note stays local-only. Takes priority over excludeHeadings. */
+	sectionHeading: string;
 	propagateDeletions: boolean;
 	/** With propagateDeletions on, what deleting a synced note does to its Google task. */
 	remoteDeleteAction: "delete" | "complete";
@@ -95,16 +98,14 @@ export interface PluginSettings {
 }
 
 export const DEFAULT_SETTINGS: PluginSettings = {
-	clientId: "",
-	clientSecret: "",
-	tokens: null,
-
 	autoSync: true,
 	syncIntervalMinutes: 5,
 	syncOnStartup: true,
 	syncOnChange: true,
 	showStatusBar: true,
 	syncHost: "",
+
+	secretsBackend: "file",
 
 	listMappings: [],
 
@@ -139,6 +140,8 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	subtaskLinkMode: "fromGoogle",
 	conflictPolicy: "newest",
 	orderByPriority: false,
+	excludeHeadings: "",
+	sectionHeading: "",
 	propagateDeletions: true,
 	remoteDeleteAction: "delete",
 	includeCompletedOnLink: false,

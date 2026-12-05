@@ -186,22 +186,152 @@ export function isCompleted(status: string, cfg: StatusConfig): boolean {
 	return cfg.completedStatuses.includes(status);
 }
 
+/** Thrown by `encodeGoogleNotes` instead of truncating when the note is still too long after stripping excluded headings. */
+export class NotesTooLongError extends Error {
+	constructor(title: string, length: number, limit: number) {
+		super(`"${title}": note body is ${length} characters, over Google's ${limit}-character limit. Shorten it, or exclude a heading section in settings, then sync again.`);
+	}
+}
+
+/** Parse a comma-separated setting (e.g. excluded headings) into trimmed, non-empty entries. */
+export function parseList(csv: string): string[] {
+	return csv.split(",").map((s) => s.trim()).filter(Boolean);
+}
+
 /**
- * Build the Google notes field: the free-text notes, then (for non-default
- * statuses that Google can't represent) a metadata line on its own.
+ * Remove whole sections headed by one of `headings` (matched case-insensitively
+ * against the heading text) from Markdown `body`. A removed section runs from
+ * its heading line to the next heading of the same or shallower level, or the
+ * end of the text. For notes bulked up by a heading a daily-note/planner
+ * plugin adds (e.g. "## Plan", "## Daybook") that has nothing to do with the task.
+ */
+export function stripHeadingSections(body: string, headings: string[]): string {
+	const wanted = new Set(headings.map((h) => h.toLowerCase()));
+	if (!wanted.size) return body;
+	const out: string[] = [];
+	let skipLevel: number | null = null;
+	for (const line of body.split("\n")) {
+		const m = /^(#{1,6})\s+(.*)$/.exec(line);
+		if (m) {
+			const level = m[1].length;
+			if (skipLevel !== null && level <= skipLevel) skipLevel = null;
+			if (skipLevel === null && wanted.has(m[2].trim().toLowerCase())) {
+				skipLevel = level;
+				continue;
+			}
+		}
+		if (skipLevel !== null) continue;
+		out.push(line);
+	}
+	return out.join("\n").trim();
+}
+
+/** Line index and heading level of the first heading in `lines` matching `title` (case-insensitive), or null. */
+function findHeading(lines: string[], title: string): { line: number; level: number } | null {
+	const want = title.trim().toLowerCase();
+	for (let i = 0; i < lines.length; i++) {
+		const m = /^(#{1,6})\s+(.*)$/.exec(lines[i]);
+		if (m && m[2].trim().toLowerCase() === want) return { line: i, level: m[1].length };
+	}
+	return null;
+}
+
+/** End line (exclusive) of a section: the next heading of the same or shallower level, or the end of `lines`. */
+function sectionEnd(lines: string[], headingLine: number, level: number): number {
+	for (let i = headingLine + 1; i < lines.length; i++) {
+		const m = /^(#{1,6})\s+/.exec(lines[i]);
+		if (m && m[1].length <= level) return i;
+	}
+	return lines.length;
+}
+
+/**
+ * Content of the first section headed `heading` in `body` (first match only,
+ * like Helm's own "## Plan"/"## Daybook" lookup), or "" if that heading isn't
+ * present yet. `heading` may be any level; an empty `heading` means "no
+ * section configured", so the whole body is returned.
+ */
+export function extractSection(body: string, heading: string): string {
+	if (!heading.trim()) return body;
+	const lines = body.split("\n");
+	const h = findHeading(lines, heading);
+	return h ? lines.slice(h.line + 1, sectionEnd(lines, h.line, h.level)).join("\n").trim() : "";
+}
+
+/**
+ * `body` with the first section headed `heading` replaced by `content` (the
+ * heading is added, as a level-2 heading, if the note doesn't have it yet).
+ * Everything else in `body` is left exactly as it was.
+ */
+export function replaceSection(body: string, heading: string, content: string): string {
+	if (!heading.trim()) return content;
+	const lines = body.split("\n");
+	const h = findHeading(lines, heading);
+	if (!h) {
+		const block = [`## ${heading.trim()}`, ...(content ? [content] : [])];
+		return (body.trim() ? [body.trim(), "", ...block] : block).join("\n").trim();
+	}
+	const end = sectionEnd(lines, h.line, h.level);
+	return [...lines.slice(0, h.line + 1), ...(content ? [content] : []), ...lines.slice(end)].join("\n").trim();
+}
+
+/**
+ * `body` with every section headed by one of `headings` kept exactly as it
+ * was, and everything else collapsed into one `newSynced` block where the
+ * non-excluded content used to be. Used to pull in Google's notes without
+ * wiping out an excluded section (e.g. a planner plugin's "## Daybook").
+ */
+export function mergeExcluded(body: string, headings: string[], newSynced: string): string {
+	const wanted = new Set(headings.map((h) => h.toLowerCase()));
+	if (!wanted.size) return newSynced;
+	const out: string[] = [];
+	let skipLevel: number | null = null;
+	let inserted = false;
+	for (const line of body.split("\n")) {
+		const m = /^(#{1,6})\s+(.*)$/.exec(line);
+		if (m) {
+			const level = m[1].length;
+			if (skipLevel !== null && level <= skipLevel) skipLevel = null;
+			if (skipLevel === null && wanted.has(m[2].trim().toLowerCase())) {
+				skipLevel = level;
+				out.push(line);
+				continue;
+			}
+		}
+		if (skipLevel !== null) {
+			out.push(line);
+			continue;
+		}
+		if (!inserted) {
+			inserted = true;
+			if (newSynced) out.push(newSynced);
+		}
+	}
+	if (!inserted && newSynced) out.push(newSynced);
+	return out.join("\n").trim();
+}
+
+/**
+ * Build the Google notes field: the free-text notes (after stripping any
+ * excluded heading sections), then (for non-default statuses that Google
+ * can't represent) a metadata line on its own.
  *
  *   Buy oat milk
  *
  *   [tasknotes: status=in-progress]
+ *
+ * Throws `NotesTooLongError` instead of truncating if the result is still
+ * over Google's limit, so the caller can refuse to push rather than
+ * silently cut the note off mid-content.
  */
-export function encodeGoogleNotes(fields: SyncFields, cfg: StatusConfig): string {
-	const notes = normaliseNotes(fields.notes);
+export function encodeGoogleNotes(fields: SyncFields, cfg: StatusConfig, excludeHeadings: string[] = []): string {
+	const notes = normaliseNotes(stripHeadingSections(normaliseNotes(fields.notes), excludeHeadings));
 	const needsMarker = !isCompleted(fields.status, cfg) && fields.status !== cfg.defaultOpenStatus;
 	const meta = needsMarker ? `${META_PREFIX} status=${fields.status}]` : "";
 	const room = GOOGLE_NOTES_LIMIT - (meta ? meta.length + 2 : 0);
-	const body = notes.length > room ? notes.slice(0, Math.max(0, room - 1)) + "…" : notes;
-	if (!meta) return body;
-	return body ? `${body}\n\n${meta}` : meta;
+	if (notes.length > room) throw new NotesTooLongError(fields.title, notes.length, room);
+	if (!meta) return notes;
+	return notes ? `${notes}\n\n${meta}` : meta;
 }
 
 /** Split Google notes into free text and the status recorded in the metadata line (if any). */

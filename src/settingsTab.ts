@@ -27,8 +27,16 @@ export class SettingsTab extends PluginSettingTab {
 		return this.plugin.settings;
 	}
 
+	private get secrets() {
+		return this.plugin.secrets;
+	}
+
 	private save = async () => {
 		await this.plugin.saveSettings();
+	};
+
+	private saveSecrets = async () => {
+		await this.plugin.saveSecrets();
 	};
 
 	private accountSection(el: HTMLElement) {
@@ -37,19 +45,30 @@ export class SettingsTab extends PluginSettingTab {
 			cls: "setting-item-description",
 			text: "Create an OAuth client of type “Desktop app” in Google Cloud Console with the Google Tasks API enabled, then paste its ID and secret here. See the README for step-by-step instructions.",
 		});
+		new Setting(el)
+			.setName("Secrets storage")
+			.setDesc("Where the client secret and sign-in tokens below are kept, never in data.json. \"secrets.json\" is a plain file next to data.json: Obsidian Sync, git or any file backup moves it, so sign-in follows you to another device — but it sits unencrypted on disk. \"OS Secret Storage\" (Settings → Keychain) is encrypted by your operating system, but is per-device: it will NOT follow you to another computer or mobile, so you'd sign in again there. Switching moves what's already saved to the other place.")
+			.addDropdown((d) => d
+				.addOption("file", "secrets.json (file, syncs)")
+				.addOption("os", "OS Secret Storage (encrypted, per-device)")
+				.setValue(this.s.secretsBackend)
+				.onChange(async (v) => {
+					await this.plugin.setSecretsBackend(v as "file" | "os");
+					this.display();
+				}));
 		new Setting(el).setName("OAuth client ID").addText((t) =>
-			t.setPlaceholder("…apps.googleusercontent.com").setValue(this.s.clientId).onChange(async (v) => {
-				this.s.clientId = v.trim();
-				await this.save();
+			t.setPlaceholder("…apps.googleusercontent.com").setValue(this.secrets.clientId).onChange(async (v) => {
+				this.secrets.clientId = v.trim();
+				await this.saveSecrets();
 			}));
 		new Setting(el).setName("OAuth client secret").addText((t) => {
 			t.inputEl.type = "password";
-			t.setValue(this.s.clientSecret).onChange(async (v) => {
-				this.s.clientSecret = v.trim();
-				await this.save();
+			t.setValue(this.secrets.clientSecret).onChange(async (v) => {
+				this.secrets.clientSecret = v.trim();
+				await this.saveSecrets();
 			});
 		});
-		const signedIn = !!this.s.tokens;
+		const signedIn = !!this.secrets.tokens;
 		new Setting(el)
 			.setName(signedIn ? "Signed in" : "Not signed in")
 			.setDesc(signedIn ? "This vault can access your Google Tasks." : "Sign in to allow syncing. Requires the desktop app.")
@@ -142,7 +161,7 @@ export class SettingsTab extends PluginSettingTab {
 			text: "Each synced Google Tasks list needs exactly one TaskNotes context, and each context maps to one list. Tasks are synced only if they have a mapped context. A Google task can only be in one list, so if a note has several mapped contexts, the first one decides the list; the others stay on the note. The list of available lists is filled in when you sign in or sync.",
 		});
 		new Setting(el).setName("Refresh lists from Google").addButton((b) =>
-			b.setButtonText("Refresh").setDisabled(!this.s.tokens).onClick(async () => {
+			b.setButtonText("Refresh").setDisabled(!this.secrets.tokens).onClick(async () => {
 				await this.plugin.refreshLists();
 				this.display();
 			}));
@@ -212,7 +231,7 @@ export class SettingsTab extends PluginSettingTab {
 			.setDesc("Tasks with only these contexts are not synced. Create a Google Tasks list for a context, or map it to an existing list above.");
 		for (const ctx of [...used].sort()) {
 			new Setting(el).setName(ctx).setClass("tngt-indent").addButton((b) =>
-				b.setButtonText("Create list in Google").setDisabled(!this.s.tokens).onClick(async () => {
+				b.setButtonText("Create list in Google").setDisabled(!this.secrets.tokens).onClick(async () => {
 					try {
 						const list = await this.plugin.api.createTaskList(ctx);
 						this.s.listMappings.push({ listId: list.id, listTitle: list.title, context: ctx, enabled: true, present: true });
@@ -264,6 +283,20 @@ export class SettingsTab extends PluginSettingTab {
 			.setDesc("Sort each synced list in Google, and the subtasks under each parent, by TaskNotes priority (highest first), then by date (soonest first, undated last). Obsidian then owns the order: reordering by hand in Google is undone at the next sync. Completed tasks aren't moved, and tasks that exist only in Google stay at the bottom.")
 			.addToggle((t) => t.setValue(this.s.orderByPriority).onChange(async (v) => {
 				this.s.orderByPriority = v;
+				await this.save();
+			}));
+		new Setting(el)
+			.setName("Headings to exclude from sync")
+			.setDesc("Comma-separated heading titles (e.g. from a daily-note or planner plugin) whose sections are left out of what's sent to Google — for example Plan, Daybook. If a note is still over Google's 8192-character limit after that, the sync for it is skipped with an error instead of being cut off; edit the note and sync again.")
+			.addText((t) => t.setValue(this.s.excludeHeadings).onChange(async (v) => {
+				this.s.excludeHeadings = v;
+				await this.save();
+			}));
+		new Setting(el)
+			.setName("Synced section heading")
+			.setDesc("If set, only this section (first match, any heading level — e.g. Task Description) is sent to Google; the rest of the note is never synced. Takes priority over \"Headings to exclude from sync\" above. Leave empty to sync the whole body as before.")
+			.addText((t) => t.setValue(this.s.sectionHeading).onChange(async (v) => {
+				this.s.sectionHeading = v;
 				await this.save();
 			}));
 		new Setting(el)
