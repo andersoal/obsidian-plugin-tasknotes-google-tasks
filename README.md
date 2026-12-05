@@ -79,7 +79,7 @@ Rules:
 - **Create a list** makes a new Google list and maps it to a context. Type the Google list name on the left (for example `Trabalho`) and the TaskNotes context on the right (for example `work`), then click **Create**. The two names can differ. The list is created at once, and it syncs from then on.
 - **Create lists for new contexts automatically** is off by default. When on, each sync creates a Google list, named like the context, for every context on your notes that has none. It creates at most 3 lists per sync. The plugin never deletes lists. A typo in a context creates a stray list, so turn this on only if a script or another tool writes your contexts.
 - The plugin never creates a list when a Google list with that title already exists. It writes a line in the sync log. Map the existing list to the context instead.
-- To configure the plugin with a chat or an agent, run the **Copy settings as Markdown** command. It copies each setting with its hint and current value, and never a secret.
+- To configure the plugin with a chat or an agent, use the **Copy** button in **Advanced** in the settings, or run the **Copy settings as Markdown** command. It copies each setting with its hint and current value, and never a secret.
 - A script or an agent can create and map lists through the Obsidian CLI. See [docs/AUTOMATION.md](docs/AUTOMATION.md).
 - A Google task can only be in one list. If a task note has several mapped contexts, the **first** one in its `contexts` list decides where the task goes, and the others stay on the note untouched. For example, `contexts: [home, school]` puts the task in the `home` list.
 - Task notes with no mapped context are not synced.

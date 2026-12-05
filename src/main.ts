@@ -75,10 +75,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		this.addCommand({ id: "sync", name: "Sync with Google Tasks", callback: () => void this.sync(true) });
 		this.addCommand({ id: "refresh-lists", name: "Refresh Google Tasks lists", callback: () => void this.refreshLists() });
 		this.addCommand({ id: "sign-in", name: "Sign in to Google", callback: () => void this.signIn() });
-		this.addCommand({ id: "copy-settings-markdown", name: "Copy settings as Markdown", callback: async () => {
-			await navigator.clipboard.writeText(new SettingsTab(this.app, this).toMarkdown());
-			new Notice("Google Tasks: settings copied as Markdown (no secrets).");
-		} });
+		this.addCommand({ id: "copy-settings-markdown", name: "Copy settings as Markdown", callback: () => void this.copySettingsMarkdown() });
 		this.addCommand({ id: "sync-only-here", name: "Sync automatically only on this computer", callback: () => {
 			if (this.hostname) void this.setSyncHost(this.hostname);
 			else new Notice("Google Tasks: only a desktop computer can be the one that syncs.");
@@ -513,6 +510,12 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			if (pending[id]) pending[id].answer = answer;
 			await this.saveSettings();
 		}, () => void this.sync(true)).open();
+	}
+
+	/** Copy the settings with their hints and values to the clipboard, for a chat or an agent. Holds no secret. */
+	async copySettingsMarkdown() {
+		await navigator.clipboard.writeText(new SettingsTab(this.app, this).toMarkdown());
+		new Notice("Google Tasks: settings copied as Markdown (no secrets).");
 	}
 
 	refreshStatusBar() {

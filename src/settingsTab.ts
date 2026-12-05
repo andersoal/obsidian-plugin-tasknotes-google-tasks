@@ -611,6 +611,10 @@ export class SettingsTab extends PluginSettingTab {
 	private advancedSection(el: HTMLElement) {
 		new Setting(el).setName("Advanced").setHeading();
 		new Setting(el)
+			.setName("Copy settings as Markdown")
+			.setDesc("Copies every setting with its hint and current value, to paste into a chat or give to an agent. It holds no secret.")
+			.addButton((b) => b.setButtonText("Copy").onClick(() => void this.plugin.copySettingsMarkdown()));
+		new Setting(el)
 			.setName("Google task ID property")
 			.setDesc("Frontmatter key that links a note to its Google task. Changing it unlinks existing notes.")
 			.addText((t) => t.setValue(this.s.idProperty).onChange(async (v) => {
