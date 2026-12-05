@@ -63,6 +63,11 @@ export function fingerprint(f: SyncFields): string {
 	return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
 }
 
+/** Every link Google attached to a task (e.g. the Gmail message it was created from). A task can have more than one. Read-only on Google's side. */
+export function taskLinks(links: { description?: string; link?: string; type?: string }[] | undefined): string[] {
+	return (links ?? []).map((l) => l.link).filter((l): l is string => !!l);
+}
+
 export function normaliseNotes(notes: string): string {
 	return notes.replace(/\r\n/g, "\n").trim();
 }
@@ -374,6 +379,52 @@ export function parentChange(
 	if (last === undefined || wanted === remote || wanted === last) return undefined;
 	if (remote !== last && policy !== "obsidian") return undefined;
 	return wanted;
+}
+
+// ---- Order -----------------------------------------------------------------
+
+/** TaskNotes' default priorities, for when its own list can't be read. */
+export const DEFAULT_PRIORITY_WEIGHTS: Record<string, number> = { none: 0, low: 1, normal: 2, high: 3 };
+
+export interface OrderItem {
+	id: string;
+	/** Priority weight of the task's note, or null for a task with no note. */
+	weight: number | null;
+	date: string | null;
+}
+
+/**
+ * Target order of sibling tasks given in their current Google order: tasks
+ * with a note by priority weight (highest first), then date (soonest first,
+ * undated last), ties kept in current order; tasks with no note last, as they are.
+ */
+export function targetOrder(items: OrderItem[]): string[] {
+	const pos = new Map(items.map((t, i) => [t.id, i]));
+	const byDate = (a: string | null, b: string | null) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? -1 : 1);
+	const withNote = items.filter((t) => t.weight !== null)
+		.sort((a, b) => (b.weight! - a.weight!) || byDate(a.date, b.date) || pos.get(a.id)! - pos.get(b.id)!);
+	return [...withNote, ...items.filter((t) => t.weight === null)].map((t) => t.id);
+}
+
+/**
+ * Fewest moves that turn `current` into `target` (same IDs): the longest run
+ * already in target order stays put, and every other task, in target order,
+ * goes right after its target predecessor (null = first).
+ */
+export function orderMoves(current: string[], target: string[]): { id: string; previous: string | null }[] {
+	const rank = new Map(target.map((id, i) => [id, i]));
+	const seq = current.map((id) => rank.get(id)!);
+	// Longest increasing subsequence, O(n²): sibling lists are short.
+	const len = seq.map(() => 1);
+	const prev = seq.map(() => -1);
+	for (let i = 0; i < seq.length; i++) {
+		for (let j = 0; j < i; j++) {
+			if (seq[j] < seq[i] && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prev[i] = j; }
+		}
+	}
+	const keep = new Set<string>();
+	for (let i = len.indexOf(Math.max(0, ...len)); i >= 0; i = prev[i]) keep.add(current[i]);
+	return target.flatMap((id, i) => (keep.has(id) ? [] : [{ id, previous: i ? target[i - 1] : null }]));
 }
 
 // ---- Filenames -------------------------------------------------------------

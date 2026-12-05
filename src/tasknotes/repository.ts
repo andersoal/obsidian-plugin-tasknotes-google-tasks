@@ -14,6 +14,7 @@ export interface LocalTask {
 	contexts: string[];
 	/** Raw entries of the projects property, in order (wikilinks to parent tasks or project notes). */
 	projects: string[];
+	priority: string;
 	googleTaskId: string | null;
 	listId: string | null;
 	/** Epoch ms of the last local modification. */
@@ -33,6 +34,8 @@ export interface LocalWrite extends SyncFields {
 	previousContext: string | null;
 	/** Wikilink to this task's Google parent task's note, if known, so TaskNotes sees it as a subtask via `projects`. */
 	parentLink?: string | null;
+	/** The task's links from Google (e.g. the Gmail message it was created from), if any. Informational only: never read back or pushed. */
+	sourceLinks?: string[];
 }
 
 const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
@@ -62,6 +65,7 @@ export class TaskNoteRepository {
 		private cfg: TaskNotesConfig,
 		private idProperty: string,
 		private listIdProperty: string,
+		private linksProperty: string,
 	) {}
 
 	isTaskFrontmatter(fm: Record<string, unknown> | undefined): boolean {
@@ -103,6 +107,7 @@ export class TaskNoteRepository {
 			notes,
 			contexts: asStringArray(fm[f.contexts]).map(normaliseContext),
 			projects: asStringArray(fm[f.projects]),
+			priority: typeof fm[f.priority] === "string" && fm[f.priority] ? (fm[f.priority] as string) : this.cfg.defaultPriority,
 			googleTaskId: typeof fm[this.idProperty] === "string" ? (fm[this.idProperty] as string) : null,
 			listId: typeof fm[this.listIdProperty] === "string" ? (fm[this.listIdProperty] as string) : null,
 			modified: Math.max(file.stat.mtime, Number.isNaN(modifiedFm) ? 0 : modifiedFm),
@@ -226,6 +231,8 @@ export class TaskNoteRepository {
 		if (w.parentLink) fm[f.projects] = withParentLink(asStringArray(fm[f.projects]), w.parentLink);
 		fm[this.idProperty] = w.googleTaskId;
 		fm[this.listIdProperty] = w.listId;
+		if (w.sourceLinks?.length) fm[this.linksProperty] = w.sourceLinks;
+		else delete fm[this.linksProperty];
 	}
 
 	private async ensureFolder(path: string) {

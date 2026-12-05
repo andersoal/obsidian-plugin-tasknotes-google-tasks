@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import type { PluginSettings } from "../settings";
-import type { FilenameConfig, StatusConfig } from "../sync/model";
+import { DEFAULT_PRIORITY_WEIGHTS, type FilenameConfig, type StatusConfig } from "../sync/model";
 
 /** The TaskNotes conventions the sync needs, resolved from TaskNotes or our fallback settings. */
 export interface TaskNotesConfig extends StatusConfig {
@@ -19,6 +19,8 @@ export interface TaskNotesConfig extends StatusConfig {
 		priority: string;
 	};
 	defaultPriority: string;
+	/** Priority value → weight (higher = more important), from TaskNotes or its defaults. */
+	priorityWeights: Record<string, number>;
 	storeTitleInFilename: boolean;
 	filename: FilenameConfig;
 	/** Where this config came from, shown in settings. */
@@ -39,6 +41,7 @@ interface TaskNotesSettingsLike {
 	customFilenameTemplate?: string;
 	fieldMapping?: Partial<Record<string, string>>;
 	customStatuses?: { value: string; isCompleted?: boolean }[];
+	customPriorities?: { value: string; weight?: number }[];
 }
 
 export function getTaskNotesSettings(app: App): TaskNotesSettingsLike | null {
@@ -70,6 +73,7 @@ export function resolveConfig(app: App, s: PluginSettings): TaskNotesConfig {
 		doneStatus: f.doneStatus,
 		completedStatuses: fallbackCompleted.length ? fallbackCompleted : [f.doneStatus],
 		defaultPriority: f.defaultPriority,
+		priorityWeights: DEFAULT_PRIORITY_WEIGHTS,
 		storeTitleInFilename: f.storeTitleInFilename,
 		filename: { storeTitleInFilename: f.storeTitleInFilename, format: "custom", customTemplate: f.filenameTemplate },
 		source: "fallback",
@@ -107,6 +111,9 @@ export function resolveConfig(app: App, s: PluginSettings): TaskNotesConfig {
 		doneStatus: completed[0] ?? base.doneStatus,
 		completedStatuses: completed.length ? completed : base.completedStatuses,
 		defaultPriority: tn.defaultTaskPriority ?? base.defaultPriority,
+		priorityWeights: tn.customPriorities?.length
+			? Object.fromEntries(tn.customPriorities.map((p) => [p.value, Number(p.weight) || 0]))
+			: base.priorityWeights,
 		storeTitleInFilename,
 		filename: {
 			storeTitleInFilename,

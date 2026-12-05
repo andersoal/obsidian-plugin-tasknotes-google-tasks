@@ -9,6 +9,8 @@ import {
 	subtasksOf,
 	appendToLog,
 	SYNC_LOG_LIMIT,
+	orderMoves,
+	targetOrder,
 	dateTargets,
 	decodeGoogleNotes,
 	dueFromGoogle,
@@ -24,6 +26,7 @@ import {
 	statusFromGoogle,
 	StatusConfig,
 	taskFilename,
+	taskLinks,
 	FilenameConfig,
 	FilenameContext,
 	SyncFields,
@@ -114,6 +117,15 @@ test("contexts", () => {
 	const mapped = new Set(["home", "work"]);
 	assert.equal(pickMappedContext(["errands", "@work", "home"], mapped), "work");
 	assert.equal(pickMappedContext(["errands"], mapped), null);
+});
+
+test("taskLinks keeps every link that has a URL, in order", () => {
+	assert.deepEqual(taskLinks(undefined), []);
+	assert.deepEqual(taskLinks([]), []);
+	assert.deepEqual(
+		taskLinks([{ description: "no url" }, { link: "https://mail.google.com/x" }, { link: "https://docs.google.com/y" }]),
+		["https://mail.google.com/x", "https://docs.google.com/y"],
+	);
 });
 
 test("filenames", () => {
@@ -266,4 +278,37 @@ test("appendToLog keeps only runs that changed something, newest first, capped",
 	for (let i = 0; i < SYNC_LOG_LIMIT + 5; i++) log = appendToLog(log, { events: [`e${i}`], errors: [] }, 10 + i);
 	assert.equal(log.length, SYNC_LOG_LIMIT);
 	assert.deepEqual(log[0].events, [`e${SYNC_LOG_LIMIT + 4}`]);
+});
+
+test("targetOrder: priority weight, then date (undated last), then current order; no-note tasks last", () => {
+	assert.deepEqual(targetOrder([
+		{ id: "g", weight: null, date: null },
+		{ id: "a", weight: 2, date: "2026-12-10" },
+		{ id: "b", weight: 3, date: null },
+		{ id: "c", weight: 2, date: "2026-12-05" },
+		{ id: "d", weight: 2, date: null },
+		{ id: "e", weight: 2, date: "2026-12-05" },
+	]), ["b", "c", "e", "a", "d", "g"]);
+});
+
+test("orderMoves reaches the target with the fewest moves", () => {
+	const apply = (current: string[], moves: { id: string; previous: string | null }[]) => {
+		let list = [...current];
+		for (const m of moves) {
+			list = list.filter((x) => x !== m.id);
+			list.splice(m.previous ? list.indexOf(m.previous) + 1 : 0, 0, m.id);
+		}
+		return list;
+	};
+	assert.deepEqual(orderMoves(["a", "b", "c"], ["a", "b", "c"]), [], "already in order");
+	assert.deepEqual(orderMoves(["a", "b", "c", "d"], ["b", "c", "d", "a"]), [{ id: "a", previous: "d" }], "one task to the bottom is one move");
+	for (const [cur, tgt] of [
+		[["a", "b", "c", "d", "e"], ["e", "d", "c", "b", "a"]],
+		[["c", "a", "e", "b", "d"], ["a", "b", "c", "d", "e"]],
+		[["b", "a"], ["a", "b"]],
+	]) {
+		const moves = orderMoves(cur, tgt);
+		assert.deepEqual(apply(cur, moves), tgt);
+	}
+	assert.equal(orderMoves(["c", "a", "e", "b", "d"], ["a", "b", "c", "d", "e"]).length, 2);
 });
