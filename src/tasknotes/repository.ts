@@ -14,6 +14,7 @@ export interface LocalTask {
 	contexts: string[];
 	/** Raw entries of the projects property, in order (wikilinks to parent tasks or project notes). */
 	projects: string[];
+	priority: string;
 	googleTaskId: string | null;
 	listId: string | null;
 	/** Epoch ms of the last local modification. */
@@ -106,6 +107,7 @@ export class TaskNoteRepository {
 			notes,
 			contexts: asStringArray(fm[f.contexts]).map(normaliseContext),
 			projects: asStringArray(fm[f.projects]),
+			priority: typeof fm[f.priority] === "string" && fm[f.priority] ? (fm[f.priority] as string) : this.cfg.defaultPriority,
 			googleTaskId: typeof fm[this.idProperty] === "string" ? (fm[this.idProperty] as string) : null,
 			listId: typeof fm[this.listIdProperty] === "string" ? (fm[this.listIdProperty] as string) : null,
 			modified: Math.max(file.stat.mtime, Number.isNaN(modifiedFm) ? 0 : modifiedFm),
