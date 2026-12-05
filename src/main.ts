@@ -558,10 +558,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	private openStatusMenu(e: MouseEvent) {
 		const v = this.statusView();
 		const menu = new Menu();
-		if (Platform.isMobile) {
-			for (const line of [this.manifest.name, ...v.lines]) menu.addItem((i) => i.setTitle(line).setDisabled(true));
-			menu.addSeparator();
-		}
+		// The first line names the plugin. A phone has no tooltip, so it also gets the summary.
+		for (const line of Platform.isMobile ? [this.manifest.name, ...v.lines] : [this.manifest.name]) menu.addItem((i) => i.setTitle(line).setDisabled(true));
+		menu.addSeparator();
 		const needsSignIn = !this.secrets.tokens || this.signInEnded;
 		if (needsSignIn) menu.addItem((i) => i.setTitle("Sign in to Google").setIcon("log-in").onClick(() => void this.signIn()));
 		else menu.addItem((i) => i.setTitle("Sync now").setIcon("refresh-cw").setDisabled(this.syncing).onClick(() => void this.sync(true)));
