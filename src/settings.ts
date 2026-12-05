@@ -68,6 +68,8 @@ export interface PluginSettings {
 	/** Which side wins when both changed since the last sync. */
 	conflictPolicy: ConflictPolicy;
 	propagateDeletions: boolean;
+	/** With propagateDeletions on, what deleting a synced note does to its Google task. */
+	remoteDeleteAction: "delete" | "complete";
 	/** Link already-completed tasks that have never been synced (both directions). */
 	includeCompletedOnLink: boolean;
 
@@ -132,6 +134,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	subtaskLinkMode: "fromGoogle",
 	conflictPolicy: "newest",
 	propagateDeletions: true,
+	remoteDeleteAction: "delete",
 	includeCompletedOnLink: false,
 
 	parentCompleteAction: "google",

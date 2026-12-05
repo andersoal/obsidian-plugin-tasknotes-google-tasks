@@ -33,6 +33,8 @@ export interface SyncSummary {
 	createdRemote: number;
 	deletedLocal: number;
 	deletedRemote: number;
+	/** Google tasks completed (not deleted) because their note was deleted. */
+	completedRemote: number;
 	errors: string[];
 	/** One readable line per change this run made, for the sync log. */
 	events: string[];
@@ -80,7 +82,7 @@ export class SyncEngine {
 	async run(): Promise<SyncSummary> {
 		this.linkedThisRun = new Set();
 		this.pulledThisRun = new Set();
-		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, errors: [], events: [] };
+		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, completedRemote: 0, errors: [], events: [] };
 		this.cfg = resolveConfig(this.app, this.settings);
 		this.repo = new TaskNoteRepository(this.app, this.cfg, this.settings.idProperty, this.settings.listIdProperty);
 
@@ -434,19 +436,29 @@ export class SyncEngine {
 		}
 		for (const r of remoteDeletes) {
 			await this.guard(r.task.title ?? r.task.id, async () => {
+				const completing = this.settings.remoteDeleteAction === "complete";
 				if (this.settings.propagateDeletions) {
-					// Deleting a parent on Google deletes all its subtasks, completed ones included.
-					const subtasks = subtasksOf(this.remoteTasks, r.task.id, false);
+					// Google cascades to subtasks: deleting a parent deletes them all, completing it completes the open ones.
+					const subtasks = subtasksOf(this.remoteTasks, r.task.id, completing);
 					if (subtasks.length) {
 						const title = r.task.title ?? r.task.id;
-						const action = parentAction(this.settings.parentDeleteAction, this.settings.pendingSubtaskDecisions, r.task.id, "delete", title);
+						const kind = completing ? "complete" : "delete";
+						const setting = completing ? this.settings.parentCompleteAction : this.settings.parentDeleteAction;
+						const action = parentAction(setting, this.settings.pendingSubtaskDecisions, r.task.id, kind, title);
 						if (action === "hold") {
-							this.log(`${title}: not deleted in Google yet, waiting for your answer about its subtasks.`);
+							this.log(`${title}: not ${completing ? "completed" : "deleted"} in Google yet, waiting for its subtasks.`);
 							return; // keeps the record, so it's retried next sync
 						}
 						if (action === "unnest") await this.unnest(r.listId, subtasks, title);
 						delete this.settings.pendingSubtaskDecisions[r.task.id];
 					}
+				}
+				if (this.settings.propagateDeletions && completing) {
+					if (r.task.status !== "completed") await this.api.patchTask(r.listId, r.task.id, { status: "completed" });
+					this.settings.ignoredRemoteIds.push(r.task.id); // so it isn't re-imported as a completed task
+					this.summary.completedRemote++;
+					this.event(`Deleted in Obsidian, completed in Google: ${r.task.title}`);
+				} else if (this.settings.propagateDeletions) {
 					await this.api.deleteTask(r.listId, r.task.id);
 					this.summary.deletedRemote++;
 					this.event(`Deleted in Obsidian, deleted in Google: ${r.task.title}`);
