@@ -23,6 +23,8 @@ import {
 	FilenameContext,
 	SyncFields,
 	GOOGLE_NOTES_LIMIT,
+	wikilinkTo,
+	withParentLink,
 } from "../src/sync/model";
 import { activeMappings, mergeLists } from "../src/sync/lists";
 
@@ -153,6 +155,18 @@ test("a list move swaps only the old list's context, in place", () => {
 	assert.deepEqual(moveContext(["errands", "home", "school"], "home", "work"), ["errands", "work", "school"]);
 	assert.deepEqual(moveContext(["home", "school"], "home", "school"), ["school"], "new context already present");
 	assert.deepEqual(moveContext(["@home"], "home", "work"), ["work"]);
+});
+
+test("wikilinkTo uses the note's basename, any folder", () => {
+	assert.equal(wikilinkTo("TaskNotes/Tasks/Buy milk.md"), "[[Buy milk]]");
+	assert.equal(wikilinkTo("Buy milk.md"), "[[Buy milk]]");
+});
+
+test("withParentLink adds a new link but never duplicates or touches others", () => {
+	assert.deepEqual(withParentLink(["[[Groceries]]"], "[[Parent]]"), ["[[Groceries]]", "[[Parent]]"]);
+	assert.equal(withParentLink(["[[Parent]]"], "[[Parent]]")[0], "[[Parent]]", "already present: unchanged");
+	const existing = ["[[Groceries]]"];
+	assert.equal(withParentLink(existing, null), existing, "no parent known: unchanged");
 });
 
 test("taskFilename follows TaskNotes' custom template", () => {

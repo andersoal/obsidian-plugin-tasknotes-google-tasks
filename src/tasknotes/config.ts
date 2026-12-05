@@ -12,6 +12,7 @@ export interface TaskNotesConfig extends StatusConfig {
 		due: string;
 		scheduled: string;
 		contexts: string;
+		projects: string;
 		completedDate: string;
 		dateModified: string;
 		dateCreated: string;
@@ -59,6 +60,7 @@ export function resolveConfig(app: App, s: PluginSettings): TaskNotesConfig {
 			due: f.dueField,
 			scheduled: f.scheduledField,
 			contexts: f.contextsField,
+			projects: f.projectsField,
 			completedDate: f.completedDateField,
 			dateModified: f.dateModifiedField,
 			dateCreated: f.dateCreatedField,
@@ -94,6 +96,7 @@ export function resolveConfig(app: App, s: PluginSettings): TaskNotesConfig {
 			due: pick("due", base.fields.due),
 			scheduled: pick("scheduled", base.fields.scheduled),
 			contexts: pick("contexts", base.fields.contexts),
+			projects: pick("projects", base.fields.projects),
 			completedDate: pick("completedDate", base.fields.completedDate),
 			dateModified: pick("dateModified", base.fields.dateModified),
 			dateCreated: pick("dateCreated", base.fields.dateCreated),

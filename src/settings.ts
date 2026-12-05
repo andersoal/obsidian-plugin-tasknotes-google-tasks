@@ -21,6 +21,7 @@ export interface TaskNotesFallback {
 	dueField: string;
 	scheduledField: string;
 	contextsField: string;
+	projectsField: string;
 	completedDateField: string;
 	dateModifiedField: string;
 	dateCreatedField: string;
@@ -62,6 +63,8 @@ export interface PluginSettings {
 	/** Which TaskNotes date maps to Google's date. */
 	dateMapping: DateMapping;
 	syncBody: boolean;
+	/** On pull/create, link a Google subtask's note to its parent's note via the projects property. One-way (Google → Obsidian only): never read back, never affects Google's own parent/child data either way. */
+	linkSubtasksToParent: boolean;
 	propagateDeletions: boolean;
 	/** Link already-completed tasks that have never been synced (both directions). */
 	includeCompletedOnLink: boolean;
@@ -104,6 +107,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 		dueField: "due",
 		scheduledField: "scheduled",
 		contextsField: "contexts",
+		projectsField: "projects",
 		completedDateField: "completedDate",
 		dateModifiedField: "dateModified",
 		dateCreatedField: "dateCreated",
@@ -121,6 +125,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 
 	dateMapping: "due-or-scheduled",
 	syncBody: true,
+	linkSubtasksToParent: true,
 	propagateDeletions: true,
 	includeCompletedOnLink: false,
 
