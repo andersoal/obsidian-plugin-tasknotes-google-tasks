@@ -24,6 +24,7 @@ import {
 	statusFromGoogle,
 	StatusConfig,
 	taskFilename,
+	taskLinks,
 	FilenameConfig,
 	FilenameContext,
 	SyncFields,
@@ -114,6 +115,15 @@ test("contexts", () => {
 	const mapped = new Set(["home", "work"]);
 	assert.equal(pickMappedContext(["errands", "@work", "home"], mapped), "work");
 	assert.equal(pickMappedContext(["errands"], mapped), null);
+});
+
+test("taskLinks keeps every link that has a URL, in order", () => {
+	assert.deepEqual(taskLinks(undefined), []);
+	assert.deepEqual(taskLinks([]), []);
+	assert.deepEqual(
+		taskLinks([{ description: "no url" }, { link: "https://mail.google.com/x" }, { link: "https://docs.google.com/y" }]),
+		["https://mail.google.com/x", "https://docs.google.com/y"],
+	);
 });
 
 test("filenames", () => {

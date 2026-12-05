@@ -24,6 +24,7 @@ import {
 	parentChange,
 	wantedParent,
 	wikilinkTo,
+	taskLinks,
 } from "./model";
 
 export interface SyncSummary {
@@ -84,7 +85,7 @@ export class SyncEngine {
 		this.pulledThisRun = new Set();
 		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, completedRemote: 0, errors: [], events: [] };
 		this.cfg = resolveConfig(this.app, this.settings);
-		this.repo = new TaskNoteRepository(this.app, this.cfg, this.settings.idProperty, this.settings.listIdProperty);
+		this.repo = new TaskNoteRepository(this.app, this.cfg, this.settings.idProperty, this.settings.listIdProperty, this.settings.linksProperty);
 
 		await this.refreshLists();
 		const active = activeMappings(this.settings.listMappings);
@@ -338,9 +339,14 @@ export class SyncEngine {
 					await this.unnest(r.listId, subtasksOf(this.remoteTasks, id, false), lf.title);
 				}
 				const target = contextToList.get(lf.context)!;
-				const moved = await this.api.moveTask(r.listId, id, target, write);
+				const { task: moved, recreated } = await this.api.moveTask(r.listId, id, target, write);
 				listId = target;
 				taskId = moved.id;
+				if (recreated) {
+					this.log(
+						`${lf.title}: Google refused to move this task directly (for example, a recurring task), so it was recreated in the new list under a new ID. Gmail links did not carry over.`,
+					);
+				}
 			}
 			await this.api.patchTask(listId, taskId, write);
 			if (taskId !== id) {
@@ -357,7 +363,7 @@ export class SyncEngine {
 			const previousContext = pickMappedContext(local.contexts, mappedContexts);
 			// While held, Google still shows the task open; don't reopen the note.
 			const status = held ? local.status : rf.status;
-			const file = await this.repo.update(local, { ...rf, status, googleTaskId: id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext, parentLink: this.parentLink(r.task.parent) }, this.settings.syncBody);
+			const file = await this.repo.update(local, { ...rf, status, googleTaskId: id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext, parentLink: this.parentLink(r.task.parent), sourceLinks: taskLinks(r.task.links) }, this.settings.syncBody);
 			this.recordLink(id, r.listId, file.path, rf);
 			this.pulledThisRun.add(id);
 			this.summary.pulled++;
@@ -404,7 +410,7 @@ export class SyncEngine {
 	private async createLocal(r: RemoteEntry) {
 		const rf = this.remoteFields(r);
 		const dateTarget = dateTargets(this.settings.dateMapping, false, false, rf.date);
-		const file = await this.repo.create({ ...rf, googleTaskId: r.task.id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext: null, parentLink: this.parentLink(r.task.parent) }, this.settings.syncBody);
+		const file = await this.repo.create({ ...rf, googleTaskId: r.task.id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext: null, parentLink: this.parentLink(r.task.parent), sourceLinks: taskLinks(r.task.links) }, this.settings.syncBody);
 		this.recordLink(r.task.id, r.listId, file.path, rf);
 		this.summary.createdLocal++;
 		this.event(`Created in Obsidian: ${file.path}`);
