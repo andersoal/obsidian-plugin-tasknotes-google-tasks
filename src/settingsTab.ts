@@ -339,7 +339,7 @@ export class SettingsTab extends PluginSettingTab {
 			}));
 		new Setting(el)
 			.setName("Reset sync state")
-			.setDesc("Forget what was last synced. Links in note frontmatter are kept; the next sync treats every pair as changed on both sides and the newer side wins. No deletions happen on the next sync.")
+			.setDesc("Forget what was last synced. Links in note frontmatter are kept; the next sync treats every pair as changed on both sides and the newer side wins. This clears the deletion safety net, so a deletion it had blocked can go through on the next sync.")
 			.addButton((b) => b.setButtonText("Reset").setWarning().onClick(async () => {
 				this.s.records = {};
 				this.s.ignoredRemoteIds = [];
