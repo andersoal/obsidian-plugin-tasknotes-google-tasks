@@ -22,13 +22,13 @@ export class SettingsTab extends PluginSettingTab {
 		const scrollTop = scroller.scrollTop;
 		containerEl.empty();
 		containerEl.addClass("tngt-settings"); // makes the texts selectable, see styles.css
-		this.languageSection(containerEl);
 		this.accountSection(containerEl);
 		this.syncSection(containerEl);
 		this.listsSection(containerEl);
 		this.behaviourSection(containerEl);
 		this.taskNotesSection(containerEl);
 		this.advancedSection(containerEl);
+		this.languageSection(containerEl);
 		scroller.scrollTop = scrollTop;
 	}
 
