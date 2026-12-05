@@ -87,8 +87,8 @@ export function statusView(i: StatusInput, style: StatusStyle = "text", clock: (
 		"signed-out": { icon: "log-in", tone: "warn", spin: false },
 		error: { icon: "alert-triangle", tone: "warn", spin: false },
 		paused: { icon: "pause", tone: "muted", spin: false },
-		// The compact style shows a task icon when idle, so the letter G next to it reads as "Google Tasks".
-		idle: { icon: style === "compact" ? "check-square" : "refresh-cw", tone: i.pendingDecisions ? "warn" : "normal", spin: false },
+		// A task icon when idle, so it reads as a tasks plugin. In Compact the letter G next to it says "Google".
+		idle: { icon: "check-square", tone: i.pendingDecisions ? "warn" : "normal", spin: false },
 	};
 
 	const base = kind === "syncing" ? i.busyText ?? "syncing…"
