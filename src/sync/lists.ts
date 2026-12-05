@@ -34,6 +34,19 @@ export function activeMappings(mappings: ListMapping[]): ListMapping[] {
 	return active;
 }
 
+/**
+ * The lists one sync checks. `perSync` of 0, or at least as many as there are lists, means all of them.
+ * Otherwise it takes `perSync` lists in turn, starting at `cursor`, so every list gets its turn.
+ */
+export function pickListSlice<T extends { listId: string }>(active: T[], cursor: number, perSync: number): { slice: T[]; next: number } {
+	const sorted = [...active].sort((a, b) => (a.listId < b.listId ? -1 : a.listId > b.listId ? 1 : 0));
+	const k = Math.floor(Number(perSync)) || 0;
+	if (k <= 0 || k >= sorted.length) return { slice: sorted, next: 0 };
+	const start = ((Math.floor(Number(cursor)) || 0) % sorted.length + sorted.length) % sorted.length;
+	const slice = Array.from({ length: k }, (_, i) => sorted[(start + i) % sorted.length]);
+	return { slice, next: (start + k) % sorted.length };
+}
+
 /** A sync creates at most this many lists on its own. A typo in a context then cannot create a flood of lists. */
 export const MAX_LISTS_PER_SYNC = 3;
 

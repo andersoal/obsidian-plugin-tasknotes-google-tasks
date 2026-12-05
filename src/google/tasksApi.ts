@@ -1,4 +1,5 @@
 import { requestUrl, RequestUrlParam } from "obsidian";
+import { retryDelayMs, shouldRetry } from "./throttle";
 
 /** Minimal Google Tasks REST v1 client. See https://developers.google.com/workspace/tasks/reference/rest */
 
@@ -41,7 +42,14 @@ export class GoogleApiError extends Error {
 }
 
 export class TasksApi {
-	constructor(private getAccessToken: () => Promise<string>) {}
+	private lastCall = 0;
+
+	/** `pauseMs` is the least time between two requests (0 for none). */
+	constructor(private getAccessToken: () => Promise<string>, private pauseMs: () => number = () => 0) {}
+
+	private async wait(ms: number) {
+		if (ms > 0) await new Promise((r) => window.setTimeout(r, ms));
+	}
 
 	private async call<T>(method: string, path: string, query?: Record<string, string>, body?: unknown): Promise<T> {
 		const qs = query ? "?" + new URLSearchParams(query).toString() : "";
@@ -55,7 +63,12 @@ export class TasksApi {
 			req.contentType = "application/json";
 			req.body = JSON.stringify(body);
 		}
-		const res = await requestUrl(req);
+		let res = await this.send(req);
+		for (let attempt = 0; shouldRetry(res.status, method, attempt); attempt++) {
+			const header = Object.entries(res.headers ?? {}).find(([k]) => k.toLowerCase() === "retry-after")?.[1];
+			await this.wait(retryDelayMs(attempt, header));
+			res = await this.send(req);
+		}
 		if (res.status >= 400) {
 			let msg = res.text;
 			try {
@@ -67,6 +80,17 @@ export class TasksApi {
 		}
 		if (res.status === 204 || !res.text) return undefined as T;
 		return res.json as T;
+	}
+
+	/** One request, no sooner than the pause after the last one. */
+	private async send(req: RequestUrlParam) {
+		const gap = this.lastCall + Math.max(0, Number(this.pauseMs()) || 0) - Date.now();
+		await this.wait(gap);
+		try {
+			return await requestUrl(req);
+		} finally {
+			this.lastCall = Date.now();
+		}
 	}
 
 	async listTaskLists(): Promise<GoogleTaskList[]> {

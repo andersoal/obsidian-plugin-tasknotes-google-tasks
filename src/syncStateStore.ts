@@ -18,9 +18,11 @@ export interface SyncState {
 	 * account, and some people share data.json (a public garden, dotfiles) while this file stays on their machine.
 	 */
 	listMappings: ListMapping[];
+	/** Where the next sync starts when it checks only some of the lists. */
+	listCursor: number;
 }
 
-export const DEFAULT_SYNC_STATE: SyncState = { records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {}, syncLog: [], listMappings: [] };
+export const DEFAULT_SYNC_STATE: SyncState = { records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {}, syncLog: [], listMappings: [], listCursor: 0 };
 
 const FILE_NAME = "sync-state.json";
 

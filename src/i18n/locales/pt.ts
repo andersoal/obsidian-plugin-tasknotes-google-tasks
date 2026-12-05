@@ -289,4 +289,8 @@ export const pt: Record<keyof typeof en, string> = {
 	"language.system": "Igual ao Obsidian",
 	"lists.sub.yours": "Suas listas",
 	"lists.sub.create": "Criar listas",
+	"sync.pause.name": "Pausa entre as requisições ao Google (milissegundos)",
+	"sync.pause.desc": "0 significa sem pausa (o padrão do Google). Uma pausa distribui as requisições de uma sincronização grande por mais tempo. Quando o Google responde que você enviou requisições demais, o plugin espera e tenta de novo, qualquer que seja este valor.",
+	"sync.listsPerSync.name": "Listas a verificar em cada sincronização",
+	"sync.listsPerSync.desc": "0 significa todas as listas (o padrão do Google). Um número como 2 faz cada sincronização verificar só essa quantidade de listas, em rodízio, então uma conta grande é lida em partes. Uma tarefa de uma lista que esta sincronização pula espera a vez dessa lista. As notas continuam sendo criadas e movidas para qualquer lista mapeada.",
 };

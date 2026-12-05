@@ -65,7 +65,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		this.syncStateStore = new SyncStateStore(this.app.vault.adapter, this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`);
 		await this.loadSettings();
 		this.applyLocale();
-		this.api = new TasksApi(() => this.getAccessToken());
+		this.api = new TasksApi(() => this.getAccessToken(), () => this.settings.requestPauseMs);
 
 		this.statusBar = this.addStatusBarItem();
 		this.statusBar.addClass("tngt-status");
@@ -180,9 +180,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	async saveSettings() {
-		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, ...config } = this.settings;
+		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, listCursor, ...config } = this.settings;
 		// State first: if we stop between the two writes, the records are saved and data.json still holds a stale copy that the next load ignores.
-		await this.syncStateStore.save({ records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings });
+		await this.syncStateStore.save({ records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, listCursor });
 		await this.saveData(config);
 		this.savedJson = JSON.stringify(this.settings);
 	}
@@ -530,8 +530,8 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	 * secrets.json is never offered.
 	 */
 	async copyJson(which: "settings" | "state") {
-		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, ...config } = this.settings;
-		const data = which === "settings" ? config : { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings };
+		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, listCursor, ...config } = this.settings;
+		const data = which === "settings" ? config : { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, listMappings, listCursor };
 		await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
 		new Notice(t(which === "settings" ? "notice.copiedSettingsJson" : "notice.copiedStateJson"));
 	}

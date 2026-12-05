@@ -4,7 +4,7 @@ import { mergeLegacySecrets, mergeLegacyState, splitLegacyData } from "../src/mi
 import type { Secrets } from "../src/secretsStore";
 import type { SyncState } from "../src/syncStateStore";
 
-const emptyState = (): SyncState => ({ records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {}, syncLog: [], listMappings: [] });
+const emptyState = (): SyncState => ({ records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {}, syncLog: [], listMappings: [], listCursor: 0 });
 const emptySecrets = (): Secrets => ({ clientId: "", clientSecret: "", tokens: null });
 
 /** A data.json as upstream 0.2.1 wrote it: settings, sign-in and sync bookkeeping all in one file. */

@@ -1,7 +1,7 @@
 import type { App } from "obsidian";
 import type { GoogleTask, TasksApi, TaskWrite } from "../google/tasksApi";
 import type { ListMapping, NewList, PluginSettings } from "../settings";
-import { activeMappings, MAX_LISTS_PER_SYNC, mergeLists, planListCreations } from "./lists";
+import { activeMappings, MAX_LISTS_PER_SYNC, mergeLists, pickListSlice, planListCreations } from "./lists";
 export { activeMappings, mergeLists };
 import { resolveConfig, TaskNotesConfig } from "../tasknotes/config";
 import { LocalTask, TaskNoteRepository } from "../tasknotes/repository";
@@ -139,12 +139,16 @@ export class SyncEngine {
 			return this.summary;
 		}
 		const contextToList = new Map(active.map((m) => [normaliseContext(m.context), m.listId]));
-		const listToContext = new Map(active.map((m) => [m.listId, normaliseContext(m.context)]));
+		// A sync can check only some of the lists, in turn. Moves and new notes still see every context.
+		const { slice, next } = pickListSlice(active, this.settings.listCursor, this.settings.listsPerSync);
+		this.settings.listCursor = next;
+		if (slice.length < active.length) this.log(`Checking ${slice.length} of ${active.length} lists in this sync.`);
+		const listToContext = new Map(slice.map((m) => [m.listId, normaliseContext(m.context)]));
 		const mappedContexts = new Set(contextToList.keys());
 
 		// Remote snapshot
 		const remote = new Map<string, RemoteEntry>();
-		for (const m of active) {
+		for (const m of slice) {
 			for (const t of await this.api.listTasks(m.listId)) {
 				remote.set(t.id, { task: t, listId: m.listId, context: listToContext.get(m.listId)! });
 			}
