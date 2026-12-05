@@ -120,8 +120,12 @@ export class SettingsTab extends PluginSettingTab {
 	private keychainFields(el: HTMLElement) {
 		const n = this.s.keychainNames;
 		// The Link… dialog has no way to suggest a name, so the hint shows one to copy.
-		const hint = (what: string, suggestion: string) => createFragment((f) => {
-			f.appendText(`Pick or create the Keychain entry that holds your ${what}. Suggested name: `);
+		const hint = (what: string, suggestion: string, chosen: string) => createFragment((f) => {
+			f.appendText(`Pick or create the Keychain entry that holds your ${what}. `);
+			f.appendText(chosen ? "Selected: " : "None selected. ");
+			if (chosen) f.createEl("code", { text: chosen });
+			if (chosen && !this.app.secretStorage?.getSecret(chosen)) f.appendText(" (empty: pick the entry or give it a value)");
+			f.appendText(chosen ? ". Suggested name for a new entry: " : "Suggested name for a new entry: ");
 			const code = f.createEl("code", { text: suggestion, cls: "tngt-copy", attr: { title: "Click to copy" } });
 			code.addEventListener("click", () => {
 				void navigator.clipboard.writeText(suggestion).then(() => new Notice(`Copied ${suggestion}`));
@@ -133,8 +137,8 @@ export class SettingsTab extends PluginSettingTab {
 					await this.plugin.setKeychainName(key, id ?? "");
 					this.display();
 				}));
-		picker("OAuth client ID", hint("client ID", DEFAULT_KEYCHAIN_NAMES.clientId), "clientId");
-		picker("OAuth client secret", hint("client secret", DEFAULT_KEYCHAIN_NAMES.clientSecret), "clientSecret");
+		picker("OAuth client ID", hint("client ID", DEFAULT_KEYCHAIN_NAMES.clientId, n.clientId), "clientId");
+		picker("OAuth client secret", hint("client secret", DEFAULT_KEYCHAIN_NAMES.clientSecret, n.clientSecret), "clientSecret");
 		const inFile = this.s.tokensLocation === "file";
 		new Setting(el)
 			.setName("Sign-in tokens")
