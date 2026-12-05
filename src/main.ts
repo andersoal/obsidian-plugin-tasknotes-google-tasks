@@ -1,6 +1,6 @@
 import { Notice, Platform, Plugin, TAbstractFile, TFile } from "obsidian";
 import { refresh, revoke, signIn } from "./google/auth";
-import { SignInEndedError } from "./google/authErrors";
+import { SignInCancelledError, SignInEndedError } from "./google/authErrors";
 import { mergeLegacySecrets, mergeLegacyState, splitLegacyData } from "./migration";
 import { TasksApi } from "./google/tasksApi";
 import { createSecretsStore, DEFAULT_SECRETS, Secrets, SecretsBackend, SecretsStore } from "./secretsStore";
@@ -32,6 +32,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	private syncing = false;
 	/** Google ended the sign-in. Auto syncs pause until the user signs in again, because retrying can never work. */
 	signInEnded = false;
+	private signInAbort: AbortController | null = null;
+	/** True while a sign-in waits for the browser. The settings screen shows a Cancel button then. */
+	get signInPending() { return this.signInAbort !== null; }
 	/** Parallel API calls share one token refresh. */
 	private refreshInFlight: Promise<string> | null = null;
 	private intervalId: number | null = null;
@@ -250,17 +253,29 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		return { clientId: this.secrets.clientId.trim(), clientSecret: this.secrets.clientSecret.trim() };
 	}
 
+	/** Stop waiting for the browser. Closing the Google tab does not tell the plugin, so the user cancels here. */
+	cancelSignIn() {
+		this.signInAbort?.abort();
+	}
+
 	async signIn() {
+		this.cancelSignIn();
+		const abort = new AbortController();
+		this.signInAbort = abort;
 		try {
 			new Notice("Opening Google sign-in in your browser…");
-			this.secrets.tokens = await signIn(this.client());
+			const tokens = await signIn(this.client(), abort.signal);
+			this.secrets.tokens = tokens;
 			await this.saveSecrets();
 			this.signInEnded = false;
 			this.updateStatusBar();
 			new Notice("Signed in to Google Tasks.");
 			await this.refreshLists();
 		} catch (e) {
-			new Notice(`Google sign-in failed: ${errorMessage(e)}`, 10_000);
+			if (e instanceof SignInCancelledError) new Notice("Google sign-in cancelled.");
+			else new Notice(`Google sign-in failed: ${errorMessage(e)}`, 10_000);
+		} finally {
+			if (this.signInAbort === abort) this.signInAbort = null;
 		}
 	}
 

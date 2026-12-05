@@ -1,5 +1,5 @@
 import { Platform, requestUrl } from "obsidian";
-import { isInvalidGrant, SignInEndedError, signInEndedMessage } from "./authErrors";
+import { isInvalidGrant, SignInCancelledError, SignInEndedError, signInEndedMessage } from "./authErrors";
 
 /**
  * Google OAuth 2.0 for installed apps: authorization code + PKCE with a
@@ -67,8 +67,11 @@ async function postForm(url: string, body: Record<string, string>): Promise<Reco
 	return res.json as Record<string, unknown>;
 }
 
-/** Run the interactive browser sign-in and return a fresh token set. */
-export async function signIn(client: OAuthClient): Promise<TokenSet> {
+/**
+ * Run the interactive browser sign-in and return a fresh token set.
+ * Closing the browser tab tells us nothing, so the caller passes a `signal` to stop waiting.
+ */
+export async function signIn(client: OAuthClient, signal?: AbortSignal): Promise<TokenSet> {
 	if (!Platform.isDesktopApp) {
 		throw new Error("Signing in to Google requires the Obsidian desktop app. Sign in there; the tokens sync with your plugin settings.");
 	}
@@ -82,6 +85,16 @@ export async function signIn(client: OAuthClient): Promise<TokenSet> {
 
 	const { code, redirectUri } = await new Promise<{ code: string; redirectUri: string }>((resolve, reject) => {
 		let redirectUri = "";
+		const stop = () => {
+			clearTimeout(timer);
+			signal?.removeEventListener("abort", onAbort);
+			server.close();
+			(server as { closeAllConnections?: () => void }).closeAllConnections?.();
+		};
+		const onAbort = () => {
+			stop();
+			reject(new SignInCancelledError());
+		};
 		const server = http.createServer((req, res) => {
 			const url = new URL(req.url ?? "/", redirectUri || "http://127.0.0.1");
 			const err = url.searchParams.get("error");
@@ -100,17 +113,21 @@ export async function signIn(client: OAuthClient): Promise<TokenSet> {
 						: `<h1>Sign-in failed.</h1><p>${err ?? "State mismatch"}</p>`) +
 					`</body>`,
 			);
-			clearTimeout(timer);
-			server.close();
+			stop();
 			if (err) reject(new Error(`Google sign-in failed: ${err}`));
 			else if (gotState !== state) reject(new Error("Google sign-in failed: state mismatch."));
 			else resolve({ code: gotCode as string, redirectUri });
 		});
 		const timer = setTimeout(() => {
-			server.close();
+			stop();
 			reject(new Error("Google sign-in timed out."));
 		}, LOGIN_TIMEOUT_MS);
-		server.on("error", reject);
+		if (signal?.aborted) return onAbort();
+		signal?.addEventListener("abort", onAbort);
+		server.on("error", (e) => {
+			stop();
+			reject(e);
+		});
 		server.listen(0, "127.0.0.1", () => {
 			const addr = server.address();
 			const port = typeof addr === "object" && addr ? addr.port : 0;

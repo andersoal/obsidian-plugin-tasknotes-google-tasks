@@ -70,19 +70,26 @@ export class SettingsTab extends PluginSettingTab {
 		});
 		const signedIn = !!this.secrets.tokens;
 		const ended = signedIn && this.plugin.signInEnded;
+		const pending = this.plugin.signInPending;
 		new Setting(el)
-			.setName(ended ? "Sign-in ended" : signedIn ? "Signed in" : "Not signed in")
-			.setDesc(ended
+			.setName(pending ? "Waiting for Google" : ended ? "Sign-in ended" : signedIn ? "Signed in" : "Not signed in")
+			.setDesc(pending
+				? "Finish signing in in your browser. If you closed the Google window, cancel and start again."
+				: ended
 				? "Google ended your sign-in, so automatic syncs are paused. Sign in again. The notice that appeared when it ended gives the likely cause."
 				: signedIn ? "This vault can access your Google Tasks." : "Sign in to allow syncing. Requires the desktop app.")
 			.addButton((b) =>
-				signedIn && !ended
+				pending
+					? b.setButtonText("Cancel sign-in").onClick(() => this.plugin.cancelSignIn())
+					: signedIn && !ended
 					? b.setButtonText("Sign out").onClick(async () => {
 						await this.plugin.signOut();
 						this.display();
 					})
 					: b.setButtonText("Sign in").setCta().onClick(async () => {
-						await this.plugin.signIn();
+						const done = this.plugin.signIn();
+						this.display(); // now shows the Cancel button
+						await done;
 						this.display();
 					}));
 	}
