@@ -267,6 +267,20 @@ export class SettingsTab extends PluginSettingTab {
 				await this.save();
 			}));
 		new Setting(el)
+			.setName("Headings to exclude from sync")
+			.setDesc("Comma-separated heading titles (e.g. from a daily-note or planner plugin) whose sections are left out of what's sent to Google — for example Plan, Daybook. If a note is still over Google's 8192-character limit after that, the sync for it is skipped with an error instead of being cut off; edit the note and sync again.")
+			.addText((t) => t.setValue(this.s.excludeHeadings).onChange(async (v) => {
+				this.s.excludeHeadings = v;
+				await this.save();
+			}));
+		new Setting(el)
+			.setName("Synced section heading")
+			.setDesc("If set, only this section (first match, any heading level — e.g. Task Description) is sent to Google; the rest of the note is never synced. Takes priority over \"Headings to exclude from sync\" above. Leave empty to sync the whole body as before.")
+			.addText((t) => t.setValue(this.s.sectionHeading).onChange(async (v) => {
+				this.s.sectionHeading = v;
+				await this.save();
+			}));
+		new Setting(el)
 			.setName("Propagate deletions")
 			.setDesc("Deleting a synced task on one side deletes it on the other (notes go to Obsidian's trash). When off, the pair is simply unlinked.")
 			.addToggle((t) => t.setValue(this.s.propagateDeletions).onChange(async (v) => {
