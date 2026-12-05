@@ -1,6 +1,7 @@
 import type { App } from "obsidian";
 import type { GoogleTask, TasksApi, TaskWrite } from "../google/tasksApi";
 import type { ListMapping, NewList, PluginSettings } from "../settings";
+import { slowWarnings } from "./timing";
 import { CURSOR_MARGIN_MS, mergeDelta, needsFullCheck, toMap } from "./delta";
 import { activeMappings, MAX_LISTS_PER_SYNC, mergeLists, pickListSlice, planListCreations } from "./lists";
 export { activeMappings, mergeLists };
@@ -43,6 +44,8 @@ export interface SyncSummary {
 	errors: string[];
 	/** One readable line per change this run made, for the sync log. */
 	events: string[];
+	/** The time each phase took, one line. */
+	timing?: string;
 }
 
 /** Refuse to delete more than this share of linked tasks in one run (guards against an unindexed vault). */
@@ -114,6 +117,7 @@ export class SyncEngine {
 	}
 
 	async run(): Promise<SyncSummary> {
+		const t0 = Date.now();
 		this.linkedThisRun = new Set();
 		this.pulledThisRun = new Set();
 		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, completedRemote: 0, errors: [], events: [] };
@@ -156,9 +160,11 @@ export class SyncEngine {
 		}
 
 		this.remoteTasks = [...remote.values()].map((e) => e.task);
+		const t1 = Date.now();
 
 		// Local snapshot, de-duplicating copied notes that carry the same Google ID.
 		const locals = await this.repo.listTasks(this.settings.syncBody);
+		const t2 = Date.now();
 		const localById = new Map<string, LocalTask>();
 		const unlinked: LocalTask[] = [];
 		for (const t of locals) {
@@ -252,6 +258,10 @@ export class SyncEngine {
 			if (!r || r.task.deleted || (pending[id].kind === "delete" && localById.has(id))) delete pending[id];
 		}
 
+		const times = { google: t1 - t0, scan: t2 - t1, total: Date.now() - t0 };
+		this.summary.timing = `Google ${times.google} ms, scan ${times.scan} ms, total ${times.total} ms, ${locals.length} task note(s)`;
+		this.log(`Timing: ${this.summary.timing}.`);
+		for (const w of slowWarnings(times, locals.length)) console.warn(`[tasknotes-google-tasks] ${w}`);
 		return this.summary;
 	}
 

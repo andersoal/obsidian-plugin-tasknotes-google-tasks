@@ -309,6 +309,8 @@ To remove the plugin, click **Sign out** (this revokes the plugin's access at Go
 - **What did the last sync do?** Open the sync log: **Show sync log**, or **Sync log** under **Advanced**.
 - **A file named `sync-state.json.corrupt-…` or `secrets.json.corrupt-…` appeared**: the plugin found a damaged file, saved a copy, and started with an empty one. For `secrets.json`, sign in again. For `sync-state.json`, the next sync links your notes again from their `googleTaskId` properties. Where a note and its Google task differ, **When both sides changed** decides which side wins. Open the copy in a text editor to recover anything you need.
 - **A task doesn't sync**: check that the note is a TaskNotes task (it has the task tag or property) and has a context mapped to an enabled list.
+- **Reporting a problem**: open an issue and paste the output of **Copy settings as Markdown** and **Copy sync state as JSON** (**Advanced**). The first has no secrets. The second has the sync log, with the time each logged sync took. It has task paths and, with **Read from Google** set to **Only what changed**, no task text (the copy leaves that out). Read both before you post them, and remove what you want to keep private.
+- A sync that takes long writes a warning to the developer console: more than 10 s reading Google, 2 s scanning the notes, or 30 s in all.
 - Detailed logs go to the developer console (`Ctrl/Cmd+Shift+I`), prefixed with `[tasknotes-google-tasks]`. Debug-level messages may need "Verbose" enabled in the console.
 
 ## Development
