@@ -33,6 +33,8 @@ export interface LocalWrite extends SyncFields {
 	previousContext: string | null;
 	/** Wikilink to this task's Google parent task's note, if known, so TaskNotes sees it as a subtask via `projects`. */
 	parentLink?: string | null;
+	/** The task's links from Google (e.g. the Gmail message it was created from), if any. Informational only: never read back or pushed. */
+	sourceLinks?: string[];
 }
 
 const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
@@ -62,6 +64,7 @@ export class TaskNoteRepository {
 		private cfg: TaskNotesConfig,
 		private idProperty: string,
 		private listIdProperty: string,
+		private linksProperty: string,
 	) {}
 
 	isTaskFrontmatter(fm: Record<string, unknown> | undefined): boolean {
@@ -226,6 +229,8 @@ export class TaskNoteRepository {
 		if (w.parentLink) fm[f.projects] = withParentLink(asStringArray(fm[f.projects]), w.parentLink);
 		fm[this.idProperty] = w.googleTaskId;
 		fm[this.listIdProperty] = w.listId;
+		if (w.sourceLinks?.length) fm[this.linksProperty] = w.sourceLinks;
+		else delete fm[this.linksProperty];
 	}
 
 	private async ensureFolder(path: string) {

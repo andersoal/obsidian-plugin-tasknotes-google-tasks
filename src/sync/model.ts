@@ -63,6 +63,11 @@ export function fingerprint(f: SyncFields): string {
 	return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
 }
 
+/** Every link Google attached to a task (e.g. the Gmail message it was created from). A task can have more than one. Read-only on Google's side. */
+export function taskLinks(links: { description?: string; link?: string; type?: string }[] | undefined): string[] {
+	return (links ?? []).map((l) => l.link).filter((l): l is string => !!l);
+}
+
 export function normaliseNotes(notes: string): string {
 	return notes.replace(/\r\n/g, "\n").trim();
 }

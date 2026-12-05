@@ -193,7 +193,7 @@ export class SettingsTab extends PluginSettingTab {
 	/** Contexts used in the vault that no list maps to, with a button to create a matching list. */
 	private unmappedContexts(el: HTMLElement) {
 		const cfg = resolveConfig(this.app, this.s);
-		const repo = new TaskNoteRepository(this.app, cfg, this.s.idProperty, this.s.listIdProperty);
+		const repo = new TaskNoteRepository(this.app, cfg, this.s.idProperty, this.s.listIdProperty, this.s.linksProperty);
 		const mapped = new Set(this.s.listMappings.filter((m) => m.enabled).map((m) => m.context.trim()));
 		const used = new Set<string>();
 		for (const file of this.app.vault.getMarkdownFiles()) {
@@ -426,6 +426,14 @@ export class SettingsTab extends PluginSettingTab {
 			.setName("Sync log")
 			.setDesc(`What the last ${SYNC_LOG_LIMIT} syncs that changed something did: tasks created, updated, moved, deleted or unlinked on each side, and any errors. Also available as the "Show sync log" command.`)
 			.addButton((b) => b.setButtonText("Show sync log").onClick(() => new SyncLogModal(this.app, this.s.syncLog).open()));
+		new Setting(el)
+			.setName("Google task links property")
+			.setDesc("Frontmatter key for the task's links from Google (e.g. a Gmail message), written as a list — a task can have more than one. Informational only: never read back or sent to Google.")
+			.addText((t) => t.setValue(this.s.linksProperty).onChange(async (v) => {
+				if (!v.trim()) return;
+				this.s.linksProperty = v.trim();
+				await this.save();
+			}));
 		new Setting(el)
 			.setName("Reset sync state")
 			.setDesc("Forget what was last synced. Links in note frontmatter are kept; the next sync treats every pair as changed on both sides and the newer side wins. This clears the deletion safety net, so a deletion it had blocked can go through on the next sync.")

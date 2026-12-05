@@ -23,6 +23,8 @@ export interface GoogleTask {
 	deleted?: boolean;
 	hidden?: boolean;
 	etag?: string;
+	/** Set by Google when the task was created from another app, e.g. Gmail's "Add to Tasks". Read-only. */
+	links?: { description?: string; link?: string; type?: string }[];
 }
 
 export type TaskWrite = Partial<Pick<GoogleTask, "title" | "notes" | "status">> & {
@@ -125,21 +127,34 @@ export class TasksApi {
 	}
 
 	/**
-	 * Move a task to another list. The task keeps its ID. Falls back to
-	 * insert + delete (new ID) if the server rejects cross-list moves.
+	 * Move a task to another list. The task keeps its ID, and Google keeps
+	 * everything about it, including fields this plugin doesn't track such
+	 * as `links`. A parent's subtasks move with it.
+	 *
+	 * Google rejects some cross-list moves (per its docs, recurring tasks)
+	 * with a 4xx. Those can't have subtasks. When that happens this falls back to
+	 * insert + delete: a new task, built only from `current`, replaces the
+	 * old one under a new ID. That fallback is lossy — `recreated` tells the
+	 * caller so it can warn that `links` did not survive.
 	 */
-	async moveTask(fromListId: string, taskId: string, toListId: string, current: TaskWrite): Promise<GoogleTask> {
+	async moveTask(
+		fromListId: string,
+		taskId: string,
+		toListId: string,
+		current: TaskWrite,
+	): Promise<{ task: GoogleTask; recreated: boolean }> {
 		try {
-			return await this.call<GoogleTask>(
+			const task = await this.call<GoogleTask>(
 				"POST",
 				`/lists/${encodeURIComponent(fromListId)}/tasks/${encodeURIComponent(taskId)}/move`,
 				{ destinationTasklist: toListId },
 			);
+			return { task, recreated: false };
 		} catch (e) {
 			if (!(e instanceof GoogleApiError) || e.status >= 500) throw e;
 			const created = await this.insertTask(toListId, current);
 			await this.deleteTask(fromListId, taskId);
-			return created;
+			return { task: created, recreated: true };
 		}
 	}
 }
