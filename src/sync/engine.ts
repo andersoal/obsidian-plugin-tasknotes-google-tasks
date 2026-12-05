@@ -181,8 +181,9 @@ export class SyncEngine {
 			await this.guard(local.file.path, () => this.createRemote(local, ctx, contextToList.get(ctx)!));
 		}
 
-		// 3. Remote tasks without a local note
-		for (const [id, r] of remote) {
+		// 3. Remote tasks without a local note. Top-level tasks first, so a subtask's parent already has a note to link to.
+		const parentsFirst = [...remote].sort(([, x], [, y]) => Number(!!x.task.parent) - Number(!!y.task.parent));
+		for (const [id, r] of parentsFirst) {
 			if (localById.has(id) || r.task.deleted) continue;
 			if (ignored.has(id)) continue;
 			if (records[id]) {
