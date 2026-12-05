@@ -7,7 +7,7 @@ import { getTaskNotesSettings, resolveConfig } from "./tasknotes/config";
 import { TaskNoteRepository } from "./tasknotes/repository";
 import { SyncLogModal } from "./syncLogModal";
 import { MAX_LISTS_PER_SYNC } from "./sync/lists";
-import { normaliseContext, SYNC_LOG_LIMIT } from "./sync/model";
+import { SYNC_LOG_LIMIT } from "./sync/model";
 
 export class SettingsTab extends PluginSettingTab {
 	constructor(app: App, private plugin: TaskNotesGoogleTasksPlugin) {
@@ -260,7 +260,6 @@ export class SettingsTab extends PluginSettingTab {
 		if (this.s.listMappings.length === 0) {
 			el.createEl("p", { cls: "tngt-empty", text: "No lists yet. Sign in, then refresh or sync." });
 		}
-		this.listCreation(el);
 
 		const counts = new Map<string, number>();
 		for (const m of this.s.listMappings) {
@@ -298,60 +297,41 @@ export class SettingsTab extends PluginSettingTab {
 			}
 		}
 
+		this.createListRow(el);
 		this.unmappedContexts(el);
 	}
 
-	private newPlan = { context: "", title: "" };
+	private newList = { title: "", context: "" };
+	/** The Google list name typed for each context without a list. Blank means the context name. */
+	private titles = new Map<string, string>();
 
-	/** Automatic creation, and the lists planned for creation. A list can have another name than its context. */
-	private listCreation(el: HTMLElement) {
+	/** Create a list in Google and map it to a context, then redraw. */
+	private async createList(context: string, title: string): Promise<boolean> {
+		const r = await this.plugin.createList(context, title);
+		this.display();
+		return r.ok;
+	}
+
+	/** The one place to create a list: the Google list name on the left, the TaskNotes context on the right. */
+	private createListRow(el: HTMLElement) {
 		new Setting(el)
-			.setName("Create missing lists automatically")
-			.setDesc(`Off by default. When on, each sync creates the lists under Lists to create, and a list for every context on your notes that has no list, named like the context. It creates at most ${MAX_LISTS_PER_SYNC} per sync. A typo in a context creates a stray list, and the plugin never deletes lists.`)
+			.setName("Create a list")
+			.setDesc("Creates a new list in Google and maps it to a context. Type the Google list name on the left and the TaskNotes context on the right, as in the lists above. The two can differ.")
+			.addText((t) => t.setPlaceholder("Google list name").setValue(this.newList.title).onChange((v) => { this.newList.title = v; }))
+			.addText((t) => t.setPlaceholder("context").setValue(this.newList.context).onChange((v) => { this.newList.context = v; }))
+			.addButton((b) => b.setButtonText("Create").setDisabled(!this.secrets.tokens).onClick(async () => {
+				if (await this.createList(this.newList.context, this.newList.title)) this.newList = { title: "", context: "" };
+			}));
+		new Setting(el)
+			.setName("Create lists for new contexts automatically")
+			.setDesc(`Off by default. When on, each sync creates a Google list, named like the context, for every context on your notes that has no list. It creates at most ${MAX_LISTS_PER_SYNC} per sync. A typo in a context creates a stray list, and the plugin never deletes lists.`)
 			.addToggle((t) => t.setValue(this.s.createListsAutomatically).onChange(async (v) => {
 				this.s.createListsAutomatically = v;
 				await this.save();
 			}));
-		const planned = this.s.listsToCreate;
-		new Setting(el)
-			.setName("Lists to create")
-			.setDesc("Plan a new Google list. Put the Google list name on the left and the TaskNotes context on the right, as in the lists below. The context is the value of the contexts property in your notes. The two can differ. Adding a row creates nothing. Click Create now, or turn on automatic creation above so that each sync creates the planned lists.")
-			.addButton((b) => b.setButtonText("Create now").setDisabled(!this.secrets.tokens || planned.length === 0).onClick(async () => {
-				await this.plugin.createPlannedLists();
-				this.display();
-			}));
-		for (const [i, p] of planned.entries()) {
-			const title = p.title.trim() || p.context;
-			new Setting(el).setClass("tngt-indent")
-				.setName(title)
-				.setDesc(`${this.s.createListsAutomatically ? "The next sync creates" : "Not created yet. Create now creates"} the Google list “${title}” and maps it to the context “${p.context}”.`)
-				.addText((t) => t.setPlaceholder("context").setValue(p.context).onChange(async (v) => {
-					p.context = v.trim().replace(/^@/, "");
-					await this.save();
-				}))
-				.addButton((b) => b.setButtonText("Remove").onClick(async () => {
-					planned.splice(i, 1);
-					await this.save();
-					this.display();
-				}));
-		}
-		new Setting(el).setClass("tngt-indent")
-			.setName("New list")
-			.setDesc("Left: the name of the Google list to create. Right: the TaskNotes context for it.")
-			.addText((t) => t.setPlaceholder("Google list name").setValue(this.newPlan.title).onChange((v) => { this.newPlan.title = v; }))
-			.addText((t) => t.setPlaceholder("context").setValue(this.newPlan.context).onChange((v) => { this.newPlan.context = v; }))
-			.addButton((b) => b.setButtonText("Add").onClick(async () => {
-				const context = normaliseContext(this.newPlan.context);
-				if (!context) return void new Notice("Give the context a name.");
-				if (planned.some((p) => normaliseContext(p.context) === context)) return void new Notice(`The context "${context}" is already planned.`);
-				planned.push({ context, title: this.newPlan.title.trim() });
-				this.newPlan = { context: "", title: "" };
-				await this.save();
-				this.display();
-			}));
 	}
 
-	/** Contexts used in the vault that no list maps to, with a button to create a matching list. */
+	/** Contexts used in the vault that no list maps to. Each row can create its list, with its own Google list name. */
 	private unmappedContexts(el: HTMLElement) {
 		const cfg = resolveConfig(this.app, this.s);
 		const repo = new TaskNoteRepository(this.app, cfg, this.s.idProperty, this.s.listIdProperty, this.s.linksProperty);
@@ -360,19 +340,12 @@ export class SettingsTab extends PluginSettingTab {
 		if (used.size === 0) return;
 		new Setting(el)
 			.setName("Contexts without a list")
-			.setDesc("Tasks with only these contexts are not synced. Create a Google Tasks list for a context, or map it to an existing list above.");
+			.setDesc("Tasks with only these contexts are not synced. Create a list for each one, or map it to an existing list above. The Google list name is the context name unless you type another.");
 		for (const ctx of [...used].sort()) {
-			new Setting(el).setName(ctx).setClass("tngt-indent").addButton((b) =>
-				b.setButtonText("Create list in Google").setDisabled(!this.secrets.tokens).onClick(async () => {
-					try {
-						const list = await this.plugin.api.createTaskList(ctx);
-						this.s.listMappings.push({ listId: list.id, listTitle: list.title, context: ctx, enabled: true, present: true });
-						await this.save();
-						new Notice(`Created Google Tasks list “${ctx}”.`);
-						this.display();
-					} catch (e) {
-						new Notice(`Could not create list: ${errorMessage(e)}`, 10_000);
-					}
+			new Setting(el).setName(ctx).setClass("tngt-indent")
+				.addText((t) => t.setPlaceholder(ctx).setValue(this.titles.get(ctx) ?? "").onChange((v) => { this.titles.set(ctx, v); }))
+				.addButton((b) => b.setButtonText("Create list").setDisabled(!this.secrets.tokens).onClick(async () => {
+					await this.createList(ctx, this.titles.get(ctx) ?? "");
 				}));
 		}
 	}

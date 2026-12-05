@@ -468,29 +468,44 @@ test("Excluded headings stay out of Google and survive a pull", async (c) => {
 
 // ---- Lists --------------------------------------------------------------------
 
-test("Planned list: a Google list is created with a title that differs from its context, and the note lands in it", async (c) => {
-	const title = `zz-tasknotes-it-C-${stamp}`;
-	let createdId: string | undefined;
-	try {
-		c.note("Lands in new list", { contexts: ["zzplan"] });
-		await c.sync();
-		const lists = await api.listTaskLists();
-		const made = lists.find((l) => l.title === title);
-		assert.ok(made, "the list exists in Google, under the planned title");
-		createdId = made!.id;
-		const m = c.settings.listMappings.find((x) => x.listId === createdId);
-		assert.equal(m?.context, "zzplan", "mapped to the context, not to a list named like it");
-		assert.equal(c.settings.listsToCreate.length, 0, "created lists leave the plan");
-		assert.ok((await api.listTasks(createdId)).some((t) => t.title === "Lands in new list"), "the task is in the new list");
-		await c.sync();
-		assert.equal(lists.filter((l) => l.title === title).length, 1, "no second list on the next run");
-		assert.equal((await api.listTaskLists()).filter((l) => l.title === title).length, 1);
-	} finally {
-		for (const l of (await api.listTaskLists()).filter((x) => x.title === title)) {
-			await fetch(`https://tasks.googleapis.com/tasks/v1/users/@me/lists/${l.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${await accessToken()}` } });
-		}
+async function deleteLists(title: string) {
+	for (const l of (await api.listTaskLists()).filter((x) => x.title === title)) {
+		await fetch(`https://tasks.googleapis.com/tasks/v1/users/@me/lists/${l.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${await accessToken()}` } });
 	}
-}, { createListsAutomatically: true, listsToCreate: [{ context: "zzplan", title: `zz-tasknotes-it-C-${stamp}` }] });
+}
+
+test("Automatic list creation: a context on a note gets a list named like the context, once", async (c) => {
+	const context = `zz-it-auto-${stamp}`;
+	try {
+		c.note("Lands in auto list", { contexts: [context] });
+		await c.sync();
+		const made = (await api.listTaskLists()).find((l) => l.title === context);
+		assert.ok(made, "the list exists in Google, named like the context");
+		assert.equal(c.settings.listMappings.find((x) => x.listId === made!.id)?.context, context, "mapped and enabled");
+		assert.ok((await api.listTasks(made!.id)).some((t) => t.title === "Lands in auto list"), "the task is in the new list");
+		await c.sync();
+		assert.equal((await api.listTaskLists()).filter((l) => l.title === context).length, 1, "no second list on the next run");
+	} finally {
+		await deleteLists(context);
+	}
+}, { createListsAutomatically: true });
+
+test("Create a list with a title that differs from its context, and the note lands in it", async (c) => {
+	const context = `zz-it-custom-${stamp}`;
+	const title = `zz-tasknotes-it-C-${stamp}`;
+	try {
+		const engine = new SyncEngine(c.vault.app as unknown as App, api, c.settings);
+		await engine.refreshLists();
+		const made = await engine.createList({ context, title });
+		assert.equal(made.listTitle, title);
+		assert.equal(made.context, context, "mapped to the context, not to a list named like it");
+		c.note("Lands in custom list", { contexts: [context] });
+		await c.sync();
+		assert.ok((await api.listTasks(made.listId)).some((t) => t.title === "Lands in custom list"), "the task is in the new list");
+	} finally {
+		await deleteLists(title);
+	}
+});
 
 test("Automatic list creation is off by default: a context without a list creates nothing", async (c) => {
 	const before = (await api.listTaskLists()).length;

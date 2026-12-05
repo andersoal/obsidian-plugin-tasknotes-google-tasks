@@ -1,6 +1,6 @@
 import type { App } from "obsidian";
 import type { GoogleTask, TasksApi, TaskWrite } from "../google/tasksApi";
-import type { PlannedList, PluginSettings } from "../settings";
+import type { ListMapping, NewList, PluginSettings } from "../settings";
 import { activeMappings, MAX_LISTS_PER_SYNC, mergeLists, planListCreations } from "./lists";
 export { activeMappings, mergeLists };
 import { resolveConfig, TaskNotesConfig } from "../tasknotes/config";
@@ -85,31 +85,30 @@ export class SyncEngine {
 		this.settings.listMappings = mergeLists(this.settings.listMappings, lists);
 	}
 
-	/**
-	 * Create the planned Google lists, and one per context in `usedContexts` that has none. Maps each new list to its
-	 * context. Does not save. Call refreshLists() first, so the plan sees the lists Google has.
-	 */
+	/** Create one Google list and map it to its context. Does not save. */
+	async createList(item: NewList): Promise<ListMapping> {
+		const list = await this.api.createTaskList(item.title);
+		const mapping: ListMapping = { listId: list.id, listTitle: list.title, context: item.context, enabled: true, present: true };
+		this.settings.listMappings.push(mapping);
+		const line = `Created Google list "${list.title}" for the context "${item.context}"`;
+		this.summary?.events.push(line);
+		this.log(line);
+		return mapping;
+	}
+
+	/** Create a list for each context in `usedContexts` that has none, at most `limit`. Does not save. Call refreshLists() first. */
 	async createLists(usedContexts: string[], limit: number): Promise<{ created: string[]; errors: string[] }> {
-		const plan = planListCreations(this.settings.listsToCreate, usedContexts, this.settings.listMappings, limit);
+		const plan = planListCreations(usedContexts, this.settings.listMappings, limit);
 		for (const n of plan.notes) this.log(n);
 		const created: string[] = [];
 		const errors: string[] = [];
-		const failed: PlannedList[] = [];
 		for (const item of plan.create) {
 			try {
-				const list = await this.api.createTaskList(item.title);
-				this.settings.listMappings.push({ listId: list.id, listTitle: list.title, context: item.context, enabled: true, present: true });
-				created.push(list.title);
-				this.summary?.events.push(`Created Google list "${list.title}" for the context "${item.context}"`);
-				this.log(`Created Google list "${list.title}" for the context "${item.context}"`);
+				created.push((await this.createList(item)).listTitle);
 			} catch (e) {
 				errors.push(`Could not create the list "${item.title}": ${e instanceof Error ? e.message : String(e)}`);
-				failed.push(item);
 			}
 		}
-		// Created lists leave the plan. Failed and waiting ones stay in it.
-		const stay = new Set([...plan.waiting, ...failed].map((p) => p.context));
-		this.settings.listsToCreate = this.settings.listsToCreate.filter((p) => stay.has(normaliseContext(p.context)));
 		return { created, errors };
 	}
 

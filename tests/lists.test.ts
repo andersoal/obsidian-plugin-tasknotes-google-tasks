@@ -1,55 +1,101 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_LISTS_PER_SYNC, planListCreations } from "../src/sync/lists";
+import { changeMapping, checkNewList, MAX_LISTS_PER_SYNC, planListCreations } from "../src/sync/lists";
 import type { ListMapping } from "../src/settings";
 
-const map = (listTitle: string, context = "", enabled = true): ListMapping => ({ listId: "id-" + listTitle, listTitle, context, enabled, present: true });
+const map = (listTitle: string, context = "", enabled = true, present = true): ListMapping => ({ listId: "id-" + listTitle, listTitle, context, enabled, present });
 
-test("a planned list can have another title than its context", () => {
-	const plan = planListCreations([{ context: "work", title: "Trabalho" }], [], [], 3);
-	assert.deepEqual(plan.create, [{ context: "work", title: "Trabalho" }]);
+// ---- planListCreations: what an automatic sync creates
+
+test("a context on a note with no list gets a list named like the context", () => {
+	assert.deepEqual(planListCreations(["@home"], [], 3).create, [{ context: "home", title: "home" }]);
 });
 
-test("a blank title uses the context name, and a leading @ is dropped", () => {
-	assert.deepEqual(planListCreations([{ context: "@home", title: "  " }], [], [], 3).create, [{ context: "home", title: "home" }]);
+test("a context that already maps to a list gets none", () => {
+	assert.deepEqual(planListCreations(["work"], [map("Work", "work")], 3).create, []);
 });
 
-test("a context that already maps to a list needs no new list", () => {
-	const plan = planListCreations([{ context: "work", title: "Trabalho" }], ["work"], [map("Work", "work")], 3);
+test("a context named like an unmapped Google list gets none, and the log says why", () => {
+	const plan = planListCreations(["errands"], [map("Errands")], 3);
 	assert.deepEqual(plan.create, []);
-	assert.deepEqual(plan.waiting, []);
-});
-
-test("a title that already exists in Google is never created again, and the log says why", () => {
-	const plan = planListCreations([{ context: "work", title: "trabalho" }], [], [map("Trabalho")], 3);
-	assert.deepEqual(plan.create, []);
-	assert.equal(plan.notes.length, 1);
 	assert.match(plan.notes[0], /already exists/);
 });
 
-test("contexts on notes get a list named like the context, after the planned lists", () => {
-	const plan = planListCreations([{ context: "a", title: "A list" }], ["zeta", "beta", "a"], [], 5);
-	assert.deepEqual(plan.create.map((p) => p.title), ["A list", "beta", "zeta"]);
+test("contexts are created in name order, once each, and at most the limit", () => {
+	const plan = planListCreations(["zeta", "beta", "@beta", "alpha", "gamma"], [], MAX_LISTS_PER_SYNC);
+	assert.deepEqual(plan.create.map((p) => p.context), ["alpha", "beta", "gamma"]);
+	assert.match(plan.notes[0], /1 more list/);
 });
 
-test("a used context whose name matches an unmapped Google list does not create a duplicate", () => {
-	const plan = planListCreations([], ["errands"], [map("Errands")], 3);
-	assert.deepEqual(plan.create, []);
+test("a blank context creates nothing", () => {
+	assert.deepEqual(planListCreations(["", "  ", "@"], [], 3).create, []);
 });
 
-test("at most the limit is created, and planned lists past it wait for the next run", () => {
-	const planned = ["a", "b", "c", "d", "e"].map((context) => ({ context, title: "" }));
-	const plan = planListCreations(planned, ["x", "y"], [], MAX_LISTS_PER_SYNC);
-	assert.deepEqual(plan.create.map((p) => p.context), ["a", "b", "c"]);
-	assert.deepEqual(plan.waiting.map((p) => p.context), ["d", "e"], "used contexts are recomputed each run, so they do not wait");
+// ---- checkNewList: the Create a list row and createList()
+
+test("a new list can have another title than its context", () => {
+	const r = checkNewList([], "work", "Trabalho");
+	assert.equal(r.ok, true);
+	assert.deepEqual(r.list, { context: "work", title: "Trabalho" });
 });
 
-test("a context planned twice is created once", () => {
-	const plan = planListCreations([{ context: "w", title: "One" }, { context: "@w", title: "Two" }], [], [], 3);
-	assert.deepEqual(plan.create, [{ context: "w", title: "One" }]);
+test("a blank title uses the context name, and a leading @ is dropped", () => {
+	assert.deepEqual(checkNewList([], "@home", "  ").list, { context: "home", title: "home" });
 });
 
-test("the explicit command has no limit", () => {
-	const planned = ["a", "b", "c", "d", "e"].map((context) => ({ context, title: "" }));
-	assert.equal(planListCreations(planned, [], [], Infinity).create.length, 5);
+test("a new list needs a context", () => {
+	assert.equal(checkNewList([], " ", "Trabalho").ok, false);
+});
+
+test("a context that already maps to a list is refused", () => {
+	const r = checkNewList([map("Work", "work")], "work", "Another");
+	assert.equal(r.ok, false);
+	assert.match(r.message, /already maps to the list "Work"/);
+});
+
+test("a title that Google already has is refused, in any case", () => {
+	const r = checkNewList([map("Trabalho")], "work", "trabalho");
+	assert.equal(r.ok, false);
+	assert.match(r.message, /already exists/);
+});
+
+test("a list that no longer exists in Google does not block its title or context", () => {
+	assert.equal(checkNewList([map("Work", "work", true, false)], "work", "Work").ok, true);
+});
+
+// ---- changeMapping: mapList() for a script
+
+test("mapList sets the context and turns the sync on, found by title in any case", () => {
+	const r = changeMapping([map("Trabalho")], { title: "trabalho", context: "@work", enabled: true });
+	assert.equal(r.ok, true);
+	assert.deepEqual(r.mappings.map((m) => [m.context, m.enabled]), [["work", true]]);
+});
+
+test("mapList finds a list by id, and can turn the sync off alone", () => {
+	const r = changeMapping([map("Work", "work", true)], { id: "id-Work", enabled: false });
+	assert.equal(r.ok, true);
+	assert.equal(r.mappings[0].enabled, false);
+	assert.equal(r.mappings[0].context, "work");
+});
+
+test("mapList refuses what the settings screen shows as a problem", () => {
+	const lists = [map("A", "x"), map("B"), map("Gone", "g", false, false)];
+	assert.match(changeMapping(lists, { title: "B", enabled: true }).message, /needs a context/);
+	assert.match(changeMapping(lists, { title: "B", context: "x", enabled: true }).message, /already used by the list "A"/);
+	assert.match(changeMapping(lists, { title: "Gone", enabled: true }).message, /no longer exists/);
+	assert.match(changeMapping(lists, { title: "Nope", enabled: false }).message, /No list matches/);
+	assert.match(changeMapping(lists, { title: "B" }).message, /context, enabled, or both/);
+	assert.match(changeMapping(lists, { context: "q" }).message, /id or title/);
+});
+
+test("mapList asks for the id when two lists share a title", () => {
+	const twin = (id: string): ListMapping => ({ ...map("Same"), listId: id });
+	assert.match(changeMapping([twin("1"), twin("2")], { title: "same", context: "c" }).message, /Use the id/);
+	assert.equal(changeMapping([twin("1"), twin("2")], { id: "2", context: "c" }).ok, true);
+});
+
+test("mapList never changes the lists it was given", () => {
+	const lists = [map("A")];
+	changeMapping(lists, { title: "A", context: "x", enabled: true });
+	assert.equal(lists[0].context, "");
 });

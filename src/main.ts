@@ -8,6 +8,7 @@ import { DEFAULT_KEYCHAIN_NAMES, freeSecretId, KeychainNames } from "./keychainN
 import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
 import { SettingsTab } from "./settingsTab";
 import { SyncEngine, SyncSummary } from "./sync/engine";
+import { changeMapping, checkNewList, ListResult, MapChange } from "./sync/lists";
 import { SyncLogModal } from "./syncLogModal";
 import { SyncStateStore } from "./syncStateStore";
 import { SubtaskDecisionModal } from "./subtaskDecisionModal";
@@ -63,7 +64,6 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 
 		this.addRibbonIcon("refresh-cw", "Sync with Google Tasks", () => void this.sync(true));
 		this.addCommand({ id: "sync", name: "Sync with Google Tasks", callback: () => void this.sync(true) });
-		this.addCommand({ id: "create-planned-lists", name: "Create planned Google Tasks lists", callback: () => void this.createPlannedLists() });
 		this.addCommand({ id: "refresh-lists", name: "Refresh Google Tasks lists", callback: () => void this.refreshLists() });
 		this.addCommand({ id: "sign-in", name: "Sign in to Google", callback: () => void this.signIn() });
 		this.addCommand({ id: "sync-only-here", name: "Sync automatically only on this computer", callback: () => {
@@ -334,19 +334,57 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		await this.saveSecrets();
 	}
 
-	/** Create the lists under "Lists to create" now, with no limit and whatever the automatic setting says. */
-	async createPlannedLists() {
-		if (!this.secrets.tokens) return void new Notice("Sign in to Google first.");
+	/**
+	 * Automation API. A script calls these through the Obsidian CLI, for example
+	 * obsidian eval code="app.plugins.plugins['tasknotes-google-tasks'].createList('work', 'Trabalho')".
+	 * Each one returns a result, because commands print nothing. scripts/tngt-lists.mjs wraps them and
+	 * docs/AUTOMATION.md explains them for a script or an agent.
+	 */
+
+	/** Create a Google list and map it to a context, now. The title defaults to the context name. */
+	async createList(context: string, title = ""): Promise<ListResult & { list?: { id: string; title: string; context: string } }> {
+		const done = (r: ListResult & { list?: { id: string; title: string; context: string } }) => {
+			new Notice(r.message, r.ok ? 5_000 : 10_000);
+			return r;
+		};
+		if (!this.secrets.tokens) return done({ ok: false, message: "Sign in to Google first." });
+		if (this.syncing) return done({ ok: false, message: "A sync is running. Try again when it ends." });
 		try {
 			const engine = new SyncEngine(this.app, this.api, this.settings, (m) => console.debug(`[tasknotes-google-tasks] ${m}`));
-			await engine.refreshLists();
-			const { created, errors } = await engine.createLists([], Infinity);
+			await engine.refreshLists(); // so the check sees the lists Google has now
+			const check = checkNewList(this.settings.listMappings, context, title);
+			if (!check.ok) return done({ ok: false, message: check.message });
+			const m = await engine.createList(check.list!);
 			await this.saveSettings();
-			for (const e of errors) new Notice(e, 10_000);
-			new Notice(created.length ? `Created Google Tasks list(s): ${created.join(", ")}.` : errors.length ? "No list was created." : "No lists to create.");
+			return done({ ok: true, message: `Created the Google list "${m.listTitle}" for the context "${m.context}".`, list: { id: m.listId, title: m.listTitle, context: m.context } });
 		} catch (e) {
-			new Notice(`Could not create lists: ${errorMessage(e)}`, 10_000);
+			return done({ ok: false, message: `Could not create the list: ${errorMessage(e)}` });
 		}
+	}
+
+	/** Change the context or the sync switch of an existing list. Call refreshLists() first to see new lists. */
+	async mapList(change: MapChange): Promise<ListResult> {
+		if (this.syncing) return { ok: false, message: "A sync is running. Try again when it ends." };
+		const r = changeMapping(this.settings.listMappings, change);
+		if (r.ok) {
+			this.settings.listMappings = r.mappings;
+			await this.saveSettings();
+		}
+		return { ok: r.ok, message: r.message };
+	}
+
+	/** Run a sync now and return what it did. A script cannot read the notices, so this returns the summary. */
+	async runSync(): Promise<ListResult & { summary?: SyncSummary }> {
+		if (this.syncing) return { ok: false, message: "A sync is already running." };
+		if (!this.secrets.tokens) return { ok: false, message: "Sign in to Google first." };
+		const summary = await this.sync(true);
+		if (!summary) return { ok: false, message: this.signInEnded ? "Google ended the sign-in. Sign in again in the settings." : "The sync did not run." };
+		return { ok: summary.errors.length === 0, message: describe(summary), summary };
+	}
+
+	/** The lists as the plugin knows them, with their contexts. Call refreshLists() first for Google's current lists. */
+	getLists() {
+		return this.settings.listMappings.map((m) => ({ id: m.listId, title: m.listTitle, context: m.context, enabled: m.enabled, present: m.present }));
 	}
 
 	async refreshLists() {

@@ -1,5 +1,5 @@
 import type { GoogleTaskList } from "../google/tasksApi";
-import type { ListMapping, PlannedList } from "../settings";
+import type { ListMapping, NewList } from "../settings";
 import { normaliseContext } from "./model";
 
 /**
@@ -38,44 +38,77 @@ export function activeMappings(mappings: ListMapping[]): ListMapping[] {
 export const MAX_LISTS_PER_SYNC = 3;
 
 export interface ListPlan {
-	/** Lists to create now, planned ones first. */
-	create: PlannedList[];
-	/** Planned lists that wait for a later run (over the limit). Lists to skip are not here. */
-	waiting: PlannedList[];
-	/** Why a list was skipped, for the log. */
+	/** Lists to create now, one per context, named like the context. */
+	create: NewList[];
+	/** Why a context got no list, for the log. */
 	notes: string[];
 }
 
+const key = (s: string) => s.trim().toLowerCase();
+
 /**
- * Decide which Google lists to create.
- * - A planned list whose context already maps to a list is done, and drops out.
- * - A list whose title already exists in Google is never created again. The user maps the existing list instead.
- * - `usedContexts` (contexts on notes) get a list titled like the context, after the planned lists.
- * - At most `limit` lists are created. The planned ones past the limit wait.
+ * Decide which Google lists a sync creates: one per context on a note that no list maps to, named like the context.
+ * A context whose name already matches a Google list gets none, because that would duplicate the list. The user
+ * maps the existing list instead. At most `limit` lists are created.
  */
-export function planListCreations(planned: PlannedList[], usedContexts: string[], mappings: ListMapping[], limit: number): ListPlan {
-	const key = (s: string) => s.trim().toLowerCase();
+export function planListCreations(usedContexts: string[], mappings: ListMapping[], limit: number): ListPlan {
 	const mapped = new Set(mappings.filter((m) => m.enabled && m.present && m.context.trim()).map((m) => normaliseContext(m.context)));
 	const titles = new Set(mappings.filter((m) => m.present).map((m) => key(m.listTitle)));
 	const notes: string[] = [];
-	const seen = new Set<string>();
-	const candidates: { item: PlannedList; planned: boolean }[] = [];
-	const consider = (context: string, title: string, isPlanned: boolean) => {
-		const ctx = normaliseContext(context);
-		if (!ctx || seen.has(ctx)) return;
-		seen.add(ctx);
-		if (mapped.has(ctx)) return;
-		const t = title.trim() || ctx;
-		if (titles.has(key(t))) {
-			notes.push(`A Google list titled "${t}" already exists, so none was created for the context "${ctx}". Map that list to it in the settings.`);
-			return;
-		}
-		candidates.push({ item: { context: ctx, title: t }, planned: isPlanned });
-	};
-	for (const p of planned) consider(p.context, p.title, true);
-	for (const c of [...usedContexts].sort()) consider(c, "", false);
-	const create = candidates.slice(0, limit).map((c) => c.item);
-	const waiting = candidates.slice(limit).filter((c) => c.planned).map((c) => c.item);
+	const candidates: NewList[] = [];
+	for (const ctx of [...new Set(usedContexts.map(normaliseContext))].filter(Boolean).sort()) {
+		if (mapped.has(ctx)) continue;
+		if (titles.has(key(ctx))) notes.push(`A Google list titled "${ctx}" already exists, so none was created for the context "${ctx}". Map that list to it in the settings.`);
+		else candidates.push({ context: ctx, title: ctx });
+	}
 	if (candidates.length > limit) notes.push(`${candidates.length - limit} more list(s) wait for the next run (limit ${limit}).`);
-	return { create, waiting, notes };
+	return { create: candidates.slice(0, limit), notes };
+}
+
+/** What the automation functions and the settings screen return: whether it worked, and a sentence that says why. */
+export interface ListResult {
+	ok: boolean;
+	message: string;
+}
+
+const same = (a: string, b: string) => key(a) === key(b);
+
+/** Check a new list before creating it. Refuses a context that already maps to a list, and a title Google already has. */
+export function checkNewList(mappings: ListMapping[], context: string, title = ""): ListResult & { list?: NewList } {
+	const ctx = normaliseContext(context);
+	if (!ctx) return { ok: false, message: "Give the context a name." };
+	const mappedTo = mappings.find((m) => m.enabled && m.present && normaliseContext(m.context) === ctx);
+	if (mappedTo) return { ok: false, message: `The context "${ctx}" already maps to the list "${mappedTo.listTitle}".` };
+	const name = title.trim() || ctx;
+	if (mappings.some((m) => m.present && same(m.listTitle, name))) return { ok: false, message: `A Google list titled "${name}" already exists. Map it to the context instead.` };
+	return { ok: true, message: `The Google list "${name}" will map to the context "${ctx}".`, list: { context: ctx, title: name } };
+}
+
+/** A list is found by `id`, or by `title` (any case). Give `context`, `enabled`, or both. */
+export interface MapChange {
+	id?: string;
+	title?: string;
+	context?: string;
+	enabled?: boolean;
+}
+
+/** Change the context or the sync switch of a list that exists. Refuses what the settings screen shows as a problem. */
+export function changeMapping(mappings: ListMapping[], change: MapChange): ListResult & { mappings: ListMapping[]; list?: ListMapping } {
+	const fail = (message: string) => ({ ok: false, message, mappings });
+	if (change.context === undefined && change.enabled === undefined) return fail("Give a context, enabled, or both.");
+	let found: ListMapping[];
+	if (change.id) found = mappings.filter((m) => m.listId === change.id);
+	else if (change.title) found = mappings.filter((m) => same(m.listTitle, change.title!));
+	else return fail("Give the list's id or title.");
+	if (found.length === 0) return fail(`No list matches "${change.id ?? change.title}". Refresh the lists first.`);
+	if (found.length > 1) return fail(`Several lists are titled "${change.title}". Use the id.`);
+	const list = found[0];
+	const context = change.context === undefined ? list.context : normaliseContext(change.context);
+	const enabled = change.enabled ?? list.enabled;
+	if (enabled && !context) return fail(`The list "${list.listTitle}" needs a context to sync.`);
+	if (enabled && !list.present) return fail(`The list "${list.listTitle}" no longer exists in Google Tasks.`);
+	const clash = enabled && mappings.find((m) => m !== list && m.enabled && m.present && normaliseContext(m.context) === context);
+	if (clash) return fail(`The context "${context}" is already used by the list "${clash.listTitle}".`);
+	const updated = { ...list, context, enabled };
+	return { ok: true, message: `The list "${list.listTitle}" ${enabled ? `syncs with the context "${context}"` : "does not sync"}.`, mappings: mappings.map((m) => (m === list ? updated : m)), list: updated };
 }

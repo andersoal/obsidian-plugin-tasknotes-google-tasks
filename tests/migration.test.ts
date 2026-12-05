@@ -107,9 +107,10 @@ test("the old 'link subtasks to parent' toggle: off becomes 'off', on and unset 
 	assert.ok(!("linkSubtasksToParent" in splitLegacyData({ linkSubtasksToParent: true }).rest));
 });
 
-test("a client ID that an earlier build kept in data.json is dropped, never kept in the settings", () => {
-	const { rest } = splitLegacyData({ oauthClientId: "id.apps.googleusercontent.com", autoSync: true });
+test("a client ID or a list queue that an earlier build kept in data.json is dropped, never kept in the settings", () => {
+	const { rest } = splitLegacyData({ oauthClientId: "id.apps.googleusercontent.com", listsToCreate: [{ context: "a", title: "A" }], autoSync: true });
 	assert.ok(!("oauthClientId" in rest));
+	assert.ok(!("listsToCreate" in rest), "the queue of lists to create from another short-lived build is dropped too");
 	assert.equal(rest.autoSync, true);
 });
 
