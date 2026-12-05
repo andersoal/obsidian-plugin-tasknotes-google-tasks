@@ -69,11 +69,14 @@ export class SettingsTab extends PluginSettingTab {
 			});
 		});
 		const signedIn = !!this.secrets.tokens;
+		const ended = signedIn && this.plugin.signInEnded;
 		new Setting(el)
-			.setName(signedIn ? "Signed in" : "Not signed in")
-			.setDesc(signedIn ? "This vault can access your Google Tasks." : "Sign in to allow syncing. Requires the desktop app.")
+			.setName(ended ? "Sign-in ended" : signedIn ? "Signed in" : "Not signed in")
+			.setDesc(ended
+				? "Google ended your sign-in, so automatic syncs are paused. Sign in again. The notice that appeared when it ended gives the likely cause."
+				: signedIn ? "This vault can access your Google Tasks." : "Sign in to allow syncing. Requires the desktop app.")
 			.addButton((b) =>
-				signedIn
+				signedIn && !ended
 					? b.setButtonText("Sign out").onClick(async () => {
 						await this.plugin.signOut();
 						this.display();

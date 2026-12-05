@@ -1,4 +1,5 @@
 import { Platform, requestUrl } from "obsidian";
+import { isInvalidGrant, SignInEndedError, signInEndedMessage } from "./authErrors";
 
 /**
  * Google OAuth 2.0 for installed apps: authorization code + PKCE with a
@@ -23,6 +24,8 @@ export interface TokenSet {
 	refreshToken: string;
 	/** Epoch ms after which the access token should be treated as expired. */
 	expiresAt: number;
+	/** Epoch ms of the sign-in that produced the refresh token. Missing for sign-ins from older versions. */
+	issuedAt?: number;
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -42,6 +45,13 @@ async function pkceChallenge(verifier: string): Promise<string> {
 	return base64Url(new Uint8Array(digest));
 }
 
+/** A refused call to Google's token endpoint, with the status and body so callers can tell why. */
+class TokenEndpointError extends Error {
+	constructor(public status: number, public body: unknown, message: string) {
+		super(message);
+	}
+}
+
 async function postForm(url: string, body: Record<string, string>): Promise<Record<string, unknown>> {
 	const res = await requestUrl({
 		url,
@@ -52,7 +62,7 @@ async function postForm(url: string, body: Record<string, string>): Promise<Reco
 	});
 	if (res.status >= 400) {
 		const detail = typeof res.json === "object" && res.json ? JSON.stringify(res.json) : res.text;
-		throw new Error(`Google token endpoint returned ${res.status}: ${detail}`);
+		throw new TokenEndpointError(res.status, res.json, `Google token endpoint returned ${res.status}: ${detail}`);
 	}
 	return res.json as Record<string, unknown>;
 }
@@ -134,21 +144,32 @@ export async function signIn(client: OAuthClient): Promise<TokenSet> {
 		accessToken: json.access_token as string,
 		refreshToken,
 		expiresAt: Date.now() + ((json.expires_in as number) - 60) * 1000,
+		issuedAt: Date.now(),
 	};
 }
 
 export async function refresh(client: OAuthClient, tokens: TokenSet): Promise<TokenSet> {
-	const json = await postForm(TOKEN_URL, {
-		client_id: client.clientId,
-		client_secret: client.clientSecret,
-		refresh_token: tokens.refreshToken,
-		grant_type: "refresh_token",
-	});
+	let json: Record<string, unknown>;
+	try {
+		json = await postForm(TOKEN_URL, {
+			client_id: client.clientId,
+			client_secret: client.clientSecret,
+			refresh_token: tokens.refreshToken,
+			grant_type: "refresh_token",
+		});
+	} catch (e) {
+		// Google ended the sign-in. Refreshing again can never work, so say so plainly.
+		if (e instanceof TokenEndpointError && isInvalidGrant(e.status, e.body)) {
+			throw new SignInEndedError(signInEndedMessage(tokens.issuedAt, Date.now()));
+		}
+		throw e;
+	}
 	return {
 		accessToken: json.access_token as string,
 		// Google normally keeps the refresh token, but may rotate it.
 		refreshToken: (json.refresh_token as string | undefined) ?? tokens.refreshToken,
 		expiresAt: Date.now() + ((json.expires_in as number) - 60) * 1000,
+		issuedAt: tokens.issuedAt,
 	};
 }
 
