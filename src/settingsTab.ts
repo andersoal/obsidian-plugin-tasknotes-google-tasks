@@ -1,4 +1,5 @@
-import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, SecretComponent, Setting } from "obsidian";
+import { toSecretId } from "./keychainNames";
 import type TaskNotesGoogleTasksPlugin from "./main";
 import { errorMessage } from "./util";
 import { DEFAULT_SETTINGS, TaskNotesFallback } from "./settings";
@@ -50,27 +51,30 @@ export class SettingsTab extends PluginSettingTab {
 		});
 		new Setting(el)
 			.setName("Secrets storage")
-			.setDesc("Where the client secret and sign-in tokens below are kept, never in data.json. \"secrets.json\" is a plain file next to data.json: Obsidian Sync, git or any file backup moves it, so sign-in follows you to another device — but it sits unencrypted on disk. \"OS Secret Storage\" (Settings → Keychain) is encrypted by your operating system, but is per-device: it will NOT follow you to another computer or mobile, so you'd sign in again there. Switching moves what's already saved to the other place.")
+			.setDesc("Where the client secret and sign-in tokens below are kept, never in data.json. \"secrets.json\" is a plain file next to data.json: Obsidian Sync, git or any file backup moves it, so sign-in follows you to another device — but it sits unencrypted on disk. \"Obsidian Keychain\" (Settings → Keychain) is encrypted by your operating system, but is per-device: it will NOT follow you to another computer or mobile, so you'd sign in again there. Switching moves what's already saved to the other place.")
 			.addDropdown((d) => d
 				.addOption("file", "secrets.json (file, syncs)")
-				.addOption("os", "OS Secret Storage (encrypted, per-device)")
+				.addOption("os", "Obsidian Keychain (encrypted, per-device)")
 				.setValue(this.s.secretsBackend)
 				.onChange(async (v) => {
 					await this.plugin.setSecretsBackend(v as "file" | "os");
 					this.display();
 				}));
-		new Setting(el).setName("OAuth client ID").addText((t) =>
-			t.setPlaceholder("…apps.googleusercontent.com").setValue(this.secrets.clientId).onChange(async (v) => {
-				this.secrets.clientId = v.trim();
-				await this.saveSecrets();
-			}));
-		new Setting(el).setName("OAuth client secret").addText((t) => {
-			t.inputEl.type = "password";
-			t.setValue(this.secrets.clientSecret).onChange(async (v) => {
-				this.secrets.clientSecret = v.trim();
-				await this.saveSecrets();
+		if (this.s.secretsBackend === "os") this.keychainFields(el);
+		else {
+			new Setting(el).setName("OAuth client ID").addText((t) =>
+				t.setPlaceholder("…apps.googleusercontent.com").setValue(this.secrets.clientId).onChange(async (v) => {
+					this.secrets.clientId = v.trim();
+					await this.saveSecrets();
+				}));
+			new Setting(el).setName("OAuth client secret").addText((t) => {
+				t.inputEl.type = "password";
+				t.setValue(this.secrets.clientSecret).onChange(async (v) => {
+					this.secrets.clientSecret = v.trim();
+					await this.saveSecrets();
+				});
 			});
-		});
+		}
 		const signedIn = !!this.secrets.tokens;
 		const ended = signedIn && this.plugin.signInEnded;
 		const pending = this.plugin.signInPending;
@@ -95,6 +99,35 @@ export class SettingsTab extends PluginSettingTab {
 						await done;
 						this.display();
 					}));
+	}
+
+	/** Keychain mode: pick the client ID and secret entries, as in BRAT, and name the entry that holds the tokens. */
+	private keychainFields(el: HTMLElement) {
+		const n = this.s.keychainNames;
+		const picker = (name: string, desc: string, key: "clientId" | "clientSecret") =>
+			new Setting(el).setName(name).setDesc(desc).addComponent((c) =>
+				new SecretComponent(this.app, c).setValue(n[key]).onChange(async (id) => {
+					await this.plugin.setKeychainName(key, id ?? "");
+					this.display();
+				}));
+		picker("OAuth client ID", "Pick or create the Keychain entry that holds your client ID.", "clientId");
+		picker("OAuth client secret", "Pick or create the Keychain entry that holds your client secret.", "clientSecret");
+		new Setting(el)
+			.setName("Sign-in entry name")
+			.setDesc("The Keychain entry where the plugin keeps your sign-in tokens. Use a different name to keep a second sign-in, for example another Google account. Letters, digits and dashes only. Entries stay in the Keychain when you change the name.")
+			.addText((t) => {
+				t.setValue(n.tokens);
+				t.inputEl.addEventListener("change", async () => {
+					const id = toSecretId(t.getValue());
+					if (!id) {
+						new Notice("Give the sign-in entry a name.");
+						t.setValue(this.s.keychainNames.tokens);
+						return;
+					}
+					await this.plugin.setKeychainName("tokens", id);
+					this.display();
+				});
+			});
 	}
 
 	private syncSection(el: HTMLElement) {

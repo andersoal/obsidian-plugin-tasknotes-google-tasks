@@ -59,9 +59,11 @@ Google requires every app that reads your tasks to have its own OAuth client. Yo
 The secret of a "Desktop app" client isn't truly confidential (Google says so itself). The plugin keeps this secret, and your access and refresh tokens, out of its other settings. You choose one of two places under **Secrets storage** in settings:
 
 - **secrets.json** (default) — a plain file next to `data.json`, inside `.obsidian/plugins/tasknotes-google-tasks/`. Obsidian Sync, git or any file-based backup moves it like any other vault file, so sign-in follows you to another device. It sits unencrypted on disk, so treat it like a password: if your vault is a git repo, add `.obsidian/plugins/tasknotes-google-tasks/secrets.json` to `.gitignore`.
-- **OS Secret Storage** (Obsidian's own Settings → Keychain, 1.11.4+) — your operating system encrypts it at rest, but it is per-device. It will *not* follow you to another computer or mobile through Obsidian Sync, so you sign in again there. Choose this only if you don't sync this vault to another device.
+- **Obsidian Keychain** (Obsidian's own Settings → Keychain, 1.11.4+) — your operating system encrypts it at rest, but it is per-device. It will *not* follow you to another computer or mobile through Obsidian Sync, so you sign in again there. Choose this only if you don't sync this vault to another device.
 
 Switching between the two in settings moves whatever is already saved.
+
+With the Keychain, the plugin uses three named entries. As in BRAT, you pick the **client ID** and **client secret** entries from a list, or create new ones. The plugin writes the third entry, **Sign-in entry name**, and it holds your tokens. Change that name to keep a second sign-in, for example another Google account or a second vault. The old entry stays in the Keychain. Switching to the Keychain never overwrites an entry that already holds something else. The plugin picks a free name instead, such as `…-tokens-2`. Switching back to the file clears only the tokens entry, because other plugins may share the client entries.
 
 ## Mapping lists to contexts
 
@@ -210,6 +212,7 @@ Every setting, its default, and where to read more. The settings screen groups t
 | Section | Setting | Default | Details |
 | --- | --- | --- | --- |
 | Google account | Secrets storage | secrets.json (file, syncs) | [Setting up Google access](#setting-up-google-access) |
+| Google account | Sign-in entry name | tasknotes-google-tasks-tokens (Keychain only) | [Setting up Google access](#setting-up-google-access) |
 | Sync | Sync automatically | On | [Syncing](#syncing) |
 | Sync | Sync interval (minutes) | 5 | [Syncing](#syncing) |
 | Sync | Sync when tasks change | On | [Syncing](#syncing) |

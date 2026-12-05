@@ -4,6 +4,7 @@ import { SignInCancelledError, SignInEndedError } from "./google/authErrors";
 import { mergeLegacySecrets, mergeLegacyState, splitLegacyData } from "./migration";
 import { TasksApi } from "./google/tasksApi";
 import { createSecretsStore, DEFAULT_SECRETS, Secrets, SecretsBackend, SecretsStore } from "./secretsStore";
+import { DEFAULT_KEYCHAIN_NAMES, freeSecretId, KeychainNames } from "./keychainNames";
 import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
 import { SettingsTab } from "./settingsTab";
 import { SyncEngine, SyncSummary } from "./sync/engine";
@@ -129,9 +130,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	async loadSettings() {
 		const { rest, legacy } = splitLegacyData((await this.loadData()) ?? {});
 		const { state, migrated: migratingState } = mergeLegacyState(await this.syncStateStore.load(), legacy);
-		this.settings = { ...DEFAULT_SETTINGS, ...rest, ...state, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) } };
+		this.settings = { ...DEFAULT_SETTINGS, ...rest, ...state, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) }, keychainNames: { ...DEFAULT_KEYCHAIN_NAMES, ...(rest.keychainNames ?? {}) } };
 		this.savedJson = JSON.stringify(this.settings);
-		this.secretsStore = createSecretsStore(this.settings.secretsBackend, this.app, this.pluginDir());
+		this.secretsStore = this.makeSecretsStore(this.settings.secretsBackend);
 		const { secrets, migrated: migratingSecrets } = mergeLegacySecrets(await this.secretsStore.load(), legacy);
 		this.secrets = secrets;
 		if (migratingSecrets) await this.saveSecrets();
@@ -178,15 +179,39 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		return this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`;
 	}
 
-	/** Move secrets to the other backend (file ↔ OS Secret Storage) and clear the old one. */
+	private makeSecretsStore(backend: SecretsBackend) {
+		return createSecretsStore(backend, this.app, this.pluginDir(), () => this.settings.keychainNames);
+	}
+
+	/** Move secrets to the other backend (file ↔ Obsidian Keychain) and clear the old one. */
 	async setSecretsBackend(backend: SecretsBackend) {
 		if (backend === this.settings.secretsBackend) return;
 		const oldStore = this.secretsStore;
-		const newStore = createSecretsStore(backend, this.app, this.pluginDir());
+		if (backend === "os") {
+			// Pick names that are free, so another vault's or plugin's keychain entry is never overwritten.
+			const read = (id: string) => this.app.secretStorage.getSecret(id);
+			const n = this.settings.keychainNames;
+			const t = this.secrets.tokens ? JSON.stringify(this.secrets.tokens) : "";
+			this.settings.keychainNames = {
+				clientId: freeSecretId(n.clientId, this.secrets.clientId, read),
+				clientSecret: freeSecretId(n.clientSecret, this.secrets.clientSecret, read),
+				tokens: freeSecretId(n.tokens, t, read),
+			};
+		}
+		const newStore = this.makeSecretsStore(backend);
 		await newStore.save(this.secrets);
 		await oldStore.clear();
 		this.secretsStore = newStore;
 		this.settings.secretsBackend = backend;
+		await this.saveSettings();
+	}
+
+	/** Use another Keychain entry for the client ID, client secret or tokens, then read the sign-in from the keychain again. */
+	async setKeychainName(key: keyof KeychainNames, id: string) {
+		this.settings.keychainNames = { ...this.settings.keychainNames, [key]: id };
+		this.secrets = await this.secretsStore.load();
+		this.signInEnded = false;
+		this.updateStatusBar();
 		await this.saveSettings();
 	}
 
