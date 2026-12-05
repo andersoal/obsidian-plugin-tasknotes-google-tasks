@@ -112,6 +112,22 @@ export class SettingsTab extends PluginSettingTab {
 				}));
 		picker("OAuth client ID", "Pick or create the Keychain entry that holds your client ID.", "clientId");
 		picker("OAuth client secret", "Pick or create the Keychain entry that holds your client secret.", "clientSecret");
+		const inFile = this.s.tokensLocation === "file";
+		new Setting(el)
+			.setName("Sign-in tokens")
+			.setDesc(inFile
+				? "The tokens are in secrets.json, unencrypted. The vault syncs them to your other devices, so a phone can use the sign-in you made on the desktop. Anyone who reads that file can use your Google Tasks."
+				: "The tokens are in the Keychain, encrypted and on this device only. Another device must sign in on its own, and a phone cannot, because sign-in needs the desktop app.")
+			.addDropdown((d) => d
+				.addOption("keychain", "Keychain (this device)")
+				.addOption("file", "secrets.json (syncs, unencrypted)")
+				.setValue(this.s.tokensLocation)
+				.onChange(async (v) => {
+					try { await this.plugin.setTokensLocation(v as "keychain" | "file"); }
+					catch (e) { new Notice(`Could not move the tokens: ${errorMessage(e)}`, 10_000); }
+					this.display();
+				}));
+		if (inFile) return;
 		new Setting(el)
 			.setName("Sign-in entry name")
 			.setDesc("The Keychain entry where the plugin keeps your sign-in tokens. Use a different name to keep a second sign-in, for example another Google account. Letters, digits and dashes only. Entries stay in the Keychain when you change the name.")

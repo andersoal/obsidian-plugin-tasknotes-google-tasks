@@ -63,7 +63,7 @@ The secret of a "Desktop app" client isn't truly confidential (Google says so it
 
 Switching between the two in settings moves whatever is already saved.
 
-With the Keychain, the plugin uses three named entries. As in BRAT, you pick the **client ID** and **client secret** entries from a list, or create new ones. The plugin writes the third entry, **Sign-in entry name**, and it holds your tokens. Change that name to keep a second sign-in, for example another Google account or a second vault. The old entry stays in the Keychain. Switching to the Keychain never overwrites an entry that already holds something else. The plugin picks a free name instead, such as `…-tokens-2`. Switching back to the file clears only the tokens entry, because other plugins may share the client entries.
+With the Keychain, the plugin uses three named entries. As in BRAT, you pick the **client ID** and **client secret** entries from a list, or create new ones. The plugin writes the third entry, **Sign-in entry name**, and it holds your tokens. Change that name to keep a second sign-in, for example another Google account or a second vault. The old entry stays in the Keychain. By default the tokens stay in the Keychain too, on this device only. A phone cannot sign in, because sign-in needs the desktop app. To use the desktop sign-in on a phone, set **Sign-in tokens** to **secrets.json (syncs, unencrypted)**. The tokens then move to `secrets.json`, and the vault carries them to your other devices. The client ID and secret stay in the Keychain, so create those two entries once on each device. Anyone who reads `secrets.json` can use your Google Tasks, so add it to `.gitignore` if the vault is a git repo. Switching to the Keychain never overwrites an entry that already holds something else. The plugin picks a free name instead, such as `…-tokens-2`. Switching back to the file clears only the tokens entry, because other plugins may share the client entries.
 
 ## Mapping lists to contexts
 
@@ -212,6 +212,7 @@ Every setting, its default, and where to read more. The settings screen groups t
 | Section | Setting | Default | Details |
 | --- | --- | --- | --- |
 | Google account | Secrets storage | secrets.json (file, syncs) | [Setting up Google access](#setting-up-google-access) |
+| Google account | Sign-in tokens | Keychain (this device) (Keychain only) | [Setting up Google access](#setting-up-google-access) |
 | Google account | Sign-in entry name | tasknotes-google-tasks-tokens (Keychain only) | [Setting up Google access](#setting-up-google-access) |
 | Sync | Sync automatically | On | [Syncing](#syncing) |
 | Sync | Sync interval (minutes) | 5 | [Syncing](#syncing) |
@@ -245,7 +246,7 @@ The plugin keeps these files in `.obsidian/plugins/tasknotes-google-tasks/`:
 | --- | --- |
 | `data.json` | Your settings. |
 | `sync-state.json` | The record of each linked pair, the IDs the plugin ignores, pending subtask questions and the sync log. |
-| `secrets.json` | Your OAuth client ID and secret, and your tokens. Only with the default **Secrets storage**. |
+| `secrets.json` | Your OAuth client ID and secret, and your tokens. Only with the default **Secrets storage**. With the Keychain and **Sign-in tokens** set to the file, only your tokens. |
 
 The plugin adds these properties to task notes: `googleTaskId`, `googleTaskListId`, `googleTaskLinks` (the names are settings), `completedDate`, and `contexts` and `projects` links when it follows a Google list or subtask. In Google, it adds a marker line to the notes of a task with a TaskNotes status that Google doesn't have.
 

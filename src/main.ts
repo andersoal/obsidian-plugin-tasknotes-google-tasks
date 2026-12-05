@@ -3,7 +3,7 @@ import { refresh, revoke, signIn } from "./google/auth";
 import { SignInCancelledError, SignInEndedError } from "./google/authErrors";
 import { mergeLegacySecrets, mergeLegacyState, splitLegacyData } from "./migration";
 import { TasksApi } from "./google/tasksApi";
-import { createSecretsStore, DEFAULT_SECRETS, Secrets, SecretsBackend, SecretsStore } from "./secretsStore";
+import { createSecretsStore, DEFAULT_SECRETS, Secrets, SecretsBackend, SecretsStore, TokensLocation } from "./secretsStore";
 import { DEFAULT_KEYCHAIN_NAMES, freeSecretId, KeychainNames } from "./keychainNames";
 import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
 import { SettingsTab } from "./settingsTab";
@@ -180,7 +180,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	private makeSecretsStore(backend: SecretsBackend) {
-		return createSecretsStore(backend, this.app, this.pluginDir(), () => this.settings.keychainNames);
+		return createSecretsStore(backend, this.app, this.pluginDir(), () => this.settings.keychainNames, this.settings.tokensLocation);
 	}
 
 	/** Move secrets to the other backend (file ↔ Obsidian Keychain) and clear the old one. */
@@ -200,9 +200,27 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		}
 		const newStore = this.makeSecretsStore(backend);
 		await newStore.save(this.secrets);
-		await oldStore.clear();
+		if (!(oldStore.usesFile && newStore.usesFile)) await oldStore.clear();
 		this.secretsStore = newStore;
 		this.settings.secretsBackend = backend;
+		await this.saveSettings();
+	}
+
+	/** With the Keychain, move the sign-in tokens between the Keychain and secrets.json. */
+	async setTokensLocation(location: TokensLocation) {
+		if (location === this.settings.tokensLocation) return;
+		const oldStore = this.secretsStore;
+		this.settings.tokensLocation = location;
+		const newStore = this.makeSecretsStore(this.settings.secretsBackend);
+		try {
+			await newStore.save(this.secrets);
+		} catch (e) {
+			this.settings.tokensLocation = location === "file" ? "keychain" : "file";
+			throw e;
+		}
+		// Both stores that use secrets.json share the file, so clearing the old one would erase what the new one wrote.
+		if (!(oldStore.usesFile && newStore.usesFile)) await oldStore.clear();
+		this.secretsStore = newStore;
 		await this.saveSettings();
 	}
 

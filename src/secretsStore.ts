@@ -15,7 +15,12 @@ export const DEFAULT_SECRETS: Secrets = { clientId: "", clientSecret: "", tokens
 /** Where secrets are kept, chosen in settings. "file" is the default and keeps existing installs working as before. */
 export type SecretsBackend = "file" | "os";
 
+/** With the Keychain: where the sign-in tokens go. "file" lets another device, such as a phone, reuse the desktop sign-in. */
+export type TokensLocation = "keychain" | "file";
+
 export interface SecretsStore {
+	/** True if this store reads or writes secrets.json. Two such stores share one file, so clearing the old one would erase the new one. */
+	readonly usesFile: boolean;
 	load(): Promise<Secrets>;
 	save(secrets: Secrets): Promise<void>;
 	/** Best-effort: remove whatever this backend holds, used when the user switches to the other one. */
@@ -33,6 +38,7 @@ const FILE_NAME = "secrets.json";
  * a git repo.
  */
 export class FileSecretsStore implements SecretsStore {
+	readonly usesFile = true;
 	constructor(private adapter: Vault["adapter"], private pluginDir: string) {}
 
 	private get path(): string {
@@ -63,7 +69,9 @@ export class FileSecretsStore implements SecretsStore {
  * Keychain entries are per-device: they do NOT follow the vault through Obsidian Sync.
  */
 export class OsSecretsStore implements SecretsStore {
-	constructor(private app: App, private names: () => KeychainNames) {}
+	readonly usesFile = false;
+	/** `tokensHere` false leaves the tokens to another store (see HybridSecretsStore). */
+	constructor(private app: App, private names: () => KeychainNames, private tokensHere = true) {}
 
 	private read(id: string): string {
 		return id ? this.app.secretStorage.getSecret(id) ?? "" : "";
@@ -72,7 +80,7 @@ export class OsSecretsStore implements SecretsStore {
 	async load(): Promise<Secrets> {
 		const n = this.names();
 		let tokens: Secrets["tokens"] = null;
-		try { tokens = JSON.parse(this.read(n.tokens)) ?? null; } catch { /* no tokens yet */ }
+		if (this.tokensHere) try { tokens = JSON.parse(this.read(n.tokens)) ?? null; } catch { /* no tokens yet */ }
 		return { clientId: this.read(n.clientId), clientSecret: this.read(n.clientSecret), tokens };
 	}
 
@@ -81,17 +89,42 @@ export class OsSecretsStore implements SecretsStore {
 		// An empty client ID or secret never overwrites an entry the user chose.
 		if (n.clientId && secrets.clientId) this.app.secretStorage.setSecret(n.clientId, secrets.clientId);
 		if (n.clientSecret && secrets.clientSecret) this.app.secretStorage.setSecret(n.clientSecret, secrets.clientSecret);
-		if (n.tokens) this.app.secretStorage.setSecret(n.tokens, secrets.tokens ? JSON.stringify(secrets.tokens) : "");
+		if (this.tokensHere && n.tokens) this.app.secretStorage.setSecret(n.tokens, secrets.tokens ? JSON.stringify(secrets.tokens) : "");
 	}
 
 	async clear(): Promise<void> {
 		// SecretStorage has no delete, so an empty value is as close as the API allows. Only the tokens entry
 		// belongs to this plugin. The client entries may be shared with others, so they stay.
 		const { tokens } = this.names();
-		if (tokens) this.app.secretStorage.setSecret(tokens, "");
+		if (this.tokensHere && tokens) this.app.secretStorage.setSecret(tokens, "");
 	}
 }
 
-export function createSecretsStore(backend: SecretsBackend, app: App, pluginDir: string, names: () => KeychainNames): SecretsStore {
-	return backend === "os" ? new OsSecretsStore(app, names) : new FileSecretsStore(app.vault.adapter, pluginDir);
+/**
+ * Client ID and secret in the Keychain, tokens in secrets.json. The vault carries the tokens to other
+ * devices, which then sign in without the desktop browser flow. The file holds the tokens only.
+ */
+export class HybridSecretsStore implements SecretsStore {
+	readonly usesFile = true;
+	constructor(private keychain: OsSecretsStore, private file: FileSecretsStore) {}
+
+	async load(): Promise<Secrets> {
+		return { ...(await this.keychain.load()), tokens: (await this.file.load()).tokens };
+	}
+
+	async save(secrets: Secrets): Promise<void> {
+		await this.keychain.save(secrets);
+		await this.file.save({ clientId: "", clientSecret: "", tokens: secrets.tokens });
+	}
+
+	async clear(): Promise<void> {
+		await this.keychain.clear(); // the client entries stay, see OsSecretsStore.clear
+		await this.file.clear();
+	}
+}
+
+export function createSecretsStore(backend: SecretsBackend, app: App, pluginDir: string, names: () => KeychainNames, tokens: TokensLocation): SecretsStore {
+	const file = new FileSecretsStore(app.vault.adapter, pluginDir);
+	if (backend !== "os") return file;
+	return tokens === "file" ? new HybridSecretsStore(new OsSecretsStore(app, names, false), file) : new OsSecretsStore(app, names);
 }
