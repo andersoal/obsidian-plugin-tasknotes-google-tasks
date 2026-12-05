@@ -307,7 +307,7 @@ export class SettingsTab extends PluginSettingTab {
 	private listCreation(el: HTMLElement) {
 		new Setting(el)
 			.setName("Create missing lists automatically")
-			.setDesc(`Off by default. When on, each sync creates a Google list for every planned list below, and for every context on your notes that has no list, named like the context. It creates at most ${MAX_LISTS_PER_SYNC} per sync. A typo in a context creates a stray list, and the plugin never deletes lists.`)
+			.setDesc(`Off by default. When on, each sync creates the lists under Lists to create, and a list for every context on your notes that has no list, named like the context. It creates at most ${MAX_LISTS_PER_SYNC} per sync. A typo in a context creates a stray list, and the plugin never deletes lists.`)
 			.addToggle((t) => t.setValue(this.s.createListsAutomatically).onChange(async (v) => {
 				this.s.createListsAutomatically = v;
 				await this.save();
@@ -315,7 +315,7 @@ export class SettingsTab extends PluginSettingTab {
 		const planned = this.s.listsToCreate;
 		new Setting(el)
 			.setName("Lists to create")
-			.setDesc("Same order as the lists above: the Google list name on the left, the TaskNotes context (the value of the note's contexts property) on the right. The two names can differ. The sync creates these lists if the setting above is on. The button creates them now.")
+			.setDesc("Plan a new Google list. Put the Google list name on the left and the TaskNotes context on the right, as in the lists below. The context is the value of the contexts property in your notes. The two can differ. Adding a row creates nothing. Click Create now, or turn on automatic creation above so that each sync creates the planned lists.")
 			.addButton((b) => b.setButtonText("Create now").setDisabled(!this.secrets.tokens || planned.length === 0).onClick(async () => {
 				await this.plugin.createPlannedLists();
 				this.display();
@@ -324,7 +324,7 @@ export class SettingsTab extends PluginSettingTab {
 			const title = p.title.trim() || p.context;
 			new Setting(el).setClass("tngt-indent")
 				.setName(title)
-				.setDesc(`Will create the Google list “${title}” and map it to the context “${p.context}”.`)
+				.setDesc(`${this.s.createListsAutomatically ? "The next sync creates" : "Not created yet. Create now creates"} the Google list “${title}” and maps it to the context “${p.context}”.`)
 				.addText((t) => t.setPlaceholder("context").setValue(p.context).onChange(async (v) => {
 					p.context = v.trim().replace(/^@/, "");
 					await this.save();
