@@ -287,4 +287,6 @@ export const pt: Record<keyof typeof en, string> = {
 	"language.desc": "Igual ao TaskNotes segue o idioma que você escolheu no TaskNotes. Igual ao Obsidian segue o idioma do próprio Obsidian (Configurações → Geral → Idioma). O texto desta tela muda na hora. Os nomes dos comandos mudam depois que você recarregar o plugin.",
 	"language.tasknotes": "Igual ao TaskNotes",
 	"language.system": "Igual ao Obsidian",
+	"lists.sub.yours": "Suas listas",
+	"lists.sub.create": "Criar listas",
 };

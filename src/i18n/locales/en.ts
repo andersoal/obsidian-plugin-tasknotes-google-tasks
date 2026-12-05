@@ -289,4 +289,6 @@ export const en = {
 	"language.desc": "Same as TaskNotes follows the language you chose in TaskNotes. Same as Obsidian follows the language of Obsidian itself (Settings → General → Language). The text on this screen changes at once. Command names change after you reload the plugin.",
 	"language.tasknotes": "Same as TaskNotes",
 	"language.system": "Same as Obsidian",
+	"lists.sub.yours": "Your lists",
+	"lists.sub.create": "Create lists",
 } as const;

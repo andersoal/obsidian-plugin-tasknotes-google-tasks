@@ -27,6 +27,14 @@
 }
 
 /* Status bar: clickable, with a small icon and a tone. */
+.tngt-subheading {
+	margin: var(--size-4-4) 0 var(--size-4-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
 .tngt-status {
 	cursor: pointer;
 	display: inline-flex;

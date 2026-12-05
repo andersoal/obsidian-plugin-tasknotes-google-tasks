@@ -72,6 +72,8 @@ After you sign in (or after any sync), **Settings → Lists and contexts** shows
 1. Type the TaskNotes context it corresponds to, for example `work`. A leading `@` is ignored.
 2. Turn on the toggle.
 
+The lists section has two parts. **Your lists** shows the Google lists and the context of each. **Create lists** groups everything that creates a list, in the order you use it: the contexts without a list, then **Create a list**, then the automatic switch.
+
 Rules:
 
 - An enabled list must have a context, and a context can be used by only one list. Problems are shown in orange.

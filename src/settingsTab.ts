@@ -317,6 +317,7 @@ export class SettingsTab extends PluginSettingTab {
 				this.display();
 			}));
 
+		el.createEl("h4", { cls: "tngt-subheading", text: tr("lists.sub.yours") });
 		if (this.s.listMappings.length === 0) {
 			el.createEl("p", { cls: "tngt-empty", text: tr("lists.empty") });
 		}
@@ -359,8 +360,11 @@ export class SettingsTab extends PluginSettingTab {
 			}
 		}
 
-		this.createListRow(el);
+		// Everything that creates a list sits together: the contexts that need one, then a manual list, then the automatic switch.
+		el.createEl("h4", { cls: "tngt-subheading", text: tr("lists.sub.create") });
 		this.unmappedContexts(el);
+		this.createListRow(el);
+		this.autoCreateRow(el);
 	}
 
 	private newList = { title: "", context: "" };
@@ -374,7 +378,7 @@ export class SettingsTab extends PluginSettingTab {
 		return r.ok;
 	}
 
-	/** The one place to create a list: the Google list name on the left, the TaskNotes context on the right. */
+	/** Create a list by hand: the Google list name on the left, the TaskNotes context on the right. */
 	private createListRow(el: HTMLElement) {
 		new Setting(el)
 			.setName(tr("lists.create.name"))
@@ -387,6 +391,10 @@ export class SettingsTab extends PluginSettingTab {
 			.addButton((b) => b.setButtonText(tr("lists.create.button")).setDisabled(!this.secrets.tokens).onClick(async () => {
 				if (await this.createList(this.newList.context, this.newList.title)) this.newList = { title: "", context: "" };
 			}));
+	}
+
+	/** The switch that lets a sync do what the rows above do by hand. */
+	private autoCreateRow(el: HTMLElement) {
 		new Setting(el)
 			.setName(tr("lists.auto.name"))
 			.setDesc(tr("lists.auto.desc", { max: MAX_LISTS_PER_SYNC }))
