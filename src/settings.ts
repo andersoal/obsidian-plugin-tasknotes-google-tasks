@@ -59,6 +59,8 @@ export interface PluginSettings {
 	/** Frontmatter keys this plugin owns. */
 	idProperty: string;
 	listIdProperty: string;
+	/** Informational only: the task's links from Google (e.g. a Gmail message), written as a list. Never read back or pushed. */
+	linksProperty: string;
 
 	/** Which TaskNotes date maps to Google's date. */
 	dateMapping: DateMapping;
@@ -67,6 +69,12 @@ export interface PluginSettings {
 	subtaskLinkMode: SubtaskLinkMode;
 	/** Which side wins when both changed since the last sync. */
 	conflictPolicy: ConflictPolicy;
+	/** Sort each Google list (and each parent's subtasks) by TaskNotes priority, then date. Obsidian owns the order. */
+	orderByPriority: boolean;
+	/** Heading titles (comma-separated) whose sections are left out of the notes sent to Google, e.g. headings a daily-note plugin adds. */
+	excludeHeadings: string;
+	/** If set, only this section (first match, any heading level) is sent to Google; the rest of the note stays local-only. Takes priority over excludeHeadings. */
+	sectionHeading: string;
 	propagateDeletions: boolean;
 	/** With propagateDeletions on, what deleting a synced note does to its Google task. */
 	remoteDeleteAction: "delete" | "complete";
@@ -128,11 +136,15 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 
 	idProperty: "googleTaskId",
 	listIdProperty: "googleTaskListId",
+	linksProperty: "googleTaskLinks",
 
 	dateMapping: "due-or-scheduled",
 	syncBody: true,
 	subtaskLinkMode: "fromGoogle",
 	conflictPolicy: "newest",
+	orderByPriority: false,
+	excludeHeadings: "",
+	sectionHeading: "",
 	propagateDeletions: true,
 	remoteDeleteAction: "delete",
 	includeCompletedOnLink: false,

@@ -193,7 +193,7 @@ export class SettingsTab extends PluginSettingTab {
 	/** Contexts used in the vault that no list maps to, with a button to create a matching list. */
 	private unmappedContexts(el: HTMLElement) {
 		const cfg = resolveConfig(this.app, this.s);
-		const repo = new TaskNoteRepository(this.app, cfg, this.s.idProperty, this.s.listIdProperty);
+		const repo = new TaskNoteRepository(this.app, cfg, this.s.idProperty, this.s.listIdProperty, this.s.linksProperty);
 		const mapped = new Set(this.s.listMappings.filter((m) => m.enabled).map((m) => m.context.trim()));
 		const used = new Set<string>();
 		for (const file of this.app.vault.getMarkdownFiles()) {
@@ -259,6 +259,27 @@ export class SettingsTab extends PluginSettingTab {
 					this.s.conflictPolicy = v as typeof this.s.conflictPolicy;
 					await this.save();
 				}));
+		new Setting(el)
+			.setName("Order tasks in Google by priority")
+			.setDesc("Sort each synced list in Google, and the subtasks under each parent, by TaskNotes priority (highest first), then by date (soonest first, undated last). Obsidian then owns the order: reordering by hand in Google is undone at the next sync. Completed tasks aren't moved, and tasks that exist only in Google stay at the bottom.")
+			.addToggle((t) => t.setValue(this.s.orderByPriority).onChange(async (v) => {
+				this.s.orderByPriority = v;
+				await this.save();
+			}));
+		new Setting(el)
+			.setName("Headings to exclude from sync")
+			.setDesc("Comma-separated heading titles (e.g. from a daily-note or planner plugin) whose sections are left out of what's sent to Google — for example Plan, Daybook. If a note is still over Google's 8192-character limit after that, the sync for it is skipped with an error instead of being cut off; edit the note and sync again.")
+			.addText((t) => t.setValue(this.s.excludeHeadings).onChange(async (v) => {
+				this.s.excludeHeadings = v;
+				await this.save();
+			}));
+		new Setting(el)
+			.setName("Synced section heading")
+			.setDesc("If set, only this section (first match, any heading level — e.g. Task Description) is sent to Google; the rest of the note is never synced. Takes priority over \"Headings to exclude from sync\" above. Leave empty to sync the whole body as before.")
+			.addText((t) => t.setValue(this.s.sectionHeading).onChange(async (v) => {
+				this.s.sectionHeading = v;
+				await this.save();
+			}));
 		new Setting(el)
 			.setName("Propagate deletions")
 			.setDesc("Deleting a synced task on one side deletes it on the other (notes go to Obsidian's trash). When off, the pair is simply unlinked.")
@@ -426,6 +447,14 @@ export class SettingsTab extends PluginSettingTab {
 			.setName("Sync log")
 			.setDesc(`What the last ${SYNC_LOG_LIMIT} syncs that changed something did: tasks created, updated, moved, deleted or unlinked on each side, and any errors. Also available as the "Show sync log" command.`)
 			.addButton((b) => b.setButtonText("Show sync log").onClick(() => new SyncLogModal(this.app, this.s.syncLog).open()));
+		new Setting(el)
+			.setName("Google task links property")
+			.setDesc("Frontmatter key for the task's links from Google (e.g. a Gmail message), written as a list — a task can have more than one. Informational only: never read back or sent to Google.")
+			.addText((t) => t.setValue(this.s.linksProperty).onChange(async (v) => {
+				if (!v.trim()) return;
+				this.s.linksProperty = v.trim();
+				await this.save();
+			}));
 		new Setting(el)
 			.setName("Reset sync state")
 			.setDesc("Forget what was last synced. Links in note frontmatter are kept; the next sync treats every pair as changed on both sides and the newer side wins. This clears the deletion safety net, so a deletion it had blocked can go through on the next sync.")

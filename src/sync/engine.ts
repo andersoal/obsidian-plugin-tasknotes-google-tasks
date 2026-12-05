@@ -16,6 +16,9 @@ import {
 	isCompleted,
 	normaliseContext,
 	parentAction,
+	orderMoves,
+	targetOrder,
+	parseList,
 	pickMappedContext,
 	resolve,
 	subtasksOf,
@@ -24,6 +27,7 @@ import {
 	parentChange,
 	wantedParent,
 	wikilinkTo,
+	taskLinks,
 } from "./model";
 
 export interface SyncSummary {
@@ -60,6 +64,8 @@ export class SyncEngine {
 	private pulledThisRun = new Set<string>();
 	/** Every task in the remote snapshot, to find a parent's subtasks. */
 	private remoteTasks: GoogleTask[] = [];
+	/** Google IDs deleted this run; stale in the remote snapshot, so ordering must skip them. */
+	private deletedThisRun = new Set<string>();
 
 	constructor(
 		private app: App,
@@ -83,8 +89,17 @@ export class SyncEngine {
 		this.linkedThisRun = new Set();
 		this.pulledThisRun = new Set();
 		this.summary = { pushed: 0, pulled: 0, createdLocal: 0, createdRemote: 0, deletedLocal: 0, deletedRemote: 0, completedRemote: 0, errors: [], events: [] };
+		this.deletedThisRun = new Set();
 		this.cfg = resolveConfig(this.app, this.settings);
-		this.repo = new TaskNoteRepository(this.app, this.cfg, this.settings.idProperty, this.settings.listIdProperty);
+		this.repo = new TaskNoteRepository(
+			this.app,
+			this.cfg,
+			this.settings.idProperty,
+			this.settings.listIdProperty,
+			this.settings.linksProperty,
+			parseList(this.settings.excludeHeadings),
+			this.settings.sectionHeading,
+		);
 
 		await this.refreshLists();
 		const active = activeMappings(this.settings.listMappings);
@@ -181,6 +196,10 @@ export class SyncEngine {
 
 		await this.applyDeletes(localDeletes, remoteDeletes);
 
+		if (this.settings.orderByPriority) {
+			for (const listId of activeListIds) await this.guard(`ordering list ${listId}`, () => this.orderList(listId, remote, localById));
+		}
+
 		// Forget records for tasks gone from both sides.
 		for (const id of Object.keys(records)) {
 			const rec = records[id];
@@ -197,6 +216,40 @@ export class SyncEngine {
 		}
 
 		return this.summary;
+	}
+
+	/**
+	 * Sort a list in Google: top-level tasks, and each parent's subtasks, by
+	 * their note's priority weight, then date. Completed tasks are left where
+	 * Google shows them; tasks with no note stay at the bottom. Only tasks out
+	 * of place are moved. A move doesn't change a task's content or modified
+	 * time, so it never looks like an edit to the next sync.
+	 */
+	private async orderList(listId: string, remote: Map<string, RemoteEntry>, localById: Map<string, LocalTask>) {
+		const groups = new Map<string, GoogleTask[]>();
+		for (const e of remote.values()) {
+			const t = e.task;
+			// A task moved to another list this run is stale here; it's ordered next sync.
+			if (e.listId !== listId || t.deleted || t.hidden || t.status === "completed" || this.deletedThisRun.has(t.id)) continue;
+			if (this.settings.records[t.id] && this.settings.records[t.id].listId !== listId) continue;
+			const key = t.parent ?? "";
+			groups.set(key, [...(groups.get(key) ?? []), t]);
+		}
+		for (const [parent, siblings] of groups) {
+			siblings.sort((a, b) => (a.position ?? "").localeCompare(b.position ?? ""));
+			const current = siblings.map((t) => t.id);
+			const target = targetOrder(siblings.map((t) => {
+				const local = localById.get(t.id);
+				return {
+					id: t.id,
+					weight: local ? this.cfg.priorityWeights[local.priority] ?? this.cfg.priorityWeights[this.cfg.defaultPriority] ?? 0 : null,
+					date: local ? effectiveDate(local.due, local.scheduled, this.settings.dateMapping) : null,
+				};
+			}));
+			for (const m of orderMoves(current, target)) {
+				await this.api.reorderTask(listId, m.id, m.previous, parent || undefined);
+			}
+		}
 	}
 
 	private recordLink(id: string, listId: string, path: string, fields: SyncFields) {
@@ -295,7 +348,9 @@ export class SyncEngine {
 			status: done ? "completed" : "needsAction",
 			due: dueToGoogle(f.date),
 			completed: done ? undefined : null,
-			notes: encodeGoogleNotes(f, this.cfg),
+			// local.notes already went through repo's own section/exclude selection; stripping again here
+			// is a harmless no-op for exclude mode, and skipped for section mode so it can't double-extract.
+			notes: encodeGoogleNotes(f, this.cfg, this.settings.sectionHeading ? [] : parseList(this.settings.excludeHeadings)),
 		};
 		return w;
 	}
@@ -338,9 +393,14 @@ export class SyncEngine {
 					await this.unnest(r.listId, subtasksOf(this.remoteTasks, id, false), lf.title);
 				}
 				const target = contextToList.get(lf.context)!;
-				const moved = await this.api.moveTask(r.listId, id, target, write);
+				const { task: moved, recreated } = await this.api.moveTask(r.listId, id, target, write);
 				listId = target;
 				taskId = moved.id;
+				if (recreated) {
+					this.log(
+						`${lf.title}: Google refused to move this task directly (for example, a recurring task), so it was recreated in the new list under a new ID. Gmail links did not carry over.`,
+					);
+				}
 			}
 			await this.api.patchTask(listId, taskId, write);
 			if (taskId !== id) {
@@ -357,7 +417,7 @@ export class SyncEngine {
 			const previousContext = pickMappedContext(local.contexts, mappedContexts);
 			// While held, Google still shows the task open; don't reopen the note.
 			const status = held ? local.status : rf.status;
-			const file = await this.repo.update(local, { ...rf, status, googleTaskId: id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext, parentLink: this.parentLink(r.task.parent) }, this.settings.syncBody);
+			const file = await this.repo.update(local, { ...rf, status, googleTaskId: id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext, parentLink: this.parentLink(r.task.parent), sourceLinks: taskLinks(r.task.links) }, this.settings.syncBody);
 			this.recordLink(id, r.listId, file.path, rf);
 			this.pulledThisRun.add(id);
 			this.summary.pulled++;
@@ -404,7 +464,7 @@ export class SyncEngine {
 	private async createLocal(r: RemoteEntry) {
 		const rf = this.remoteFields(r);
 		const dateTarget = dateTargets(this.settings.dateMapping, false, false, rf.date);
-		const file = await this.repo.create({ ...rf, googleTaskId: r.task.id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext: null, parentLink: this.parentLink(r.task.parent) }, this.settings.syncBody);
+		const file = await this.repo.create({ ...rf, googleTaskId: r.task.id, listId: r.listId, completedAt: r.task.completed, dateTarget, previousContext: null, parentLink: this.parentLink(r.task.parent), sourceLinks: taskLinks(r.task.links) }, this.settings.syncBody);
 		this.recordLink(r.task.id, r.listId, file.path, rf);
 		this.summary.createdLocal++;
 		this.event(`Created in Obsidian: ${file.path}`);
@@ -460,6 +520,7 @@ export class SyncEngine {
 					this.event(`Deleted in Obsidian, completed in Google: ${r.task.title}`);
 				} else if (this.settings.propagateDeletions) {
 					await this.api.deleteTask(r.listId, r.task.id);
+					this.deletedThisRun.add(r.task.id);
 					this.summary.deletedRemote++;
 					this.event(`Deleted in Obsidian, deleted in Google: ${r.task.title}`);
 				} else {

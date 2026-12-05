@@ -1,6 +1,20 @@
 import { App, normalizePath, TFile, TFolder } from "obsidian";
 import type { TaskNotesConfig } from "./config";
-import { DateProperty, linkpathOf, moveContext, normaliseContext, normaliseDue, sanitiseFilename, SyncFields, taskFilename, withParentLink } from "../sync/model";
+import {
+	DateProperty,
+	extractSection,
+	linkpathOf,
+	mergeExcluded,
+	moveContext,
+	normaliseContext,
+	normaliseDue,
+	replaceSection,
+	sanitiseFilename,
+	stripHeadingSections,
+	SyncFields,
+	taskFilename,
+	withParentLink,
+} from "../sync/model";
 
 /** A task note as seen by the sync engine. */
 export interface LocalTask {
@@ -14,6 +28,7 @@ export interface LocalTask {
 	contexts: string[];
 	/** Raw entries of the projects property, in order (wikilinks to parent tasks or project notes). */
 	projects: string[];
+	priority: string;
 	googleTaskId: string | null;
 	listId: string | null;
 	/** Epoch ms of the last local modification. */
@@ -33,6 +48,8 @@ export interface LocalWrite extends SyncFields {
 	previousContext: string | null;
 	/** Wikilink to this task's Google parent task's note, if known, so TaskNotes sees it as a subtask via `projects`. */
 	parentLink?: string | null;
+	/** The task's links from Google (e.g. the Gmail message it was created from), if any. Informational only: never read back or pushed. */
+	sourceLinks?: string[];
 }
 
 const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
@@ -62,7 +79,24 @@ export class TaskNoteRepository {
 		private cfg: TaskNotesConfig,
 		private idProperty: string,
 		private listIdProperty: string,
+		private linksProperty: string,
+		/** Heading titles whose sections are left out of what's sent to Google. Ignored when `sectionHeading` is set. */
+		private excludeHeadings: string[] = [],
+		/** If set, only this section (first match) is synced; the rest of the note stays local-only. */
+		private sectionHeading: string = "",
 	) {}
+
+	/** The part of a note's body that is sent to / compared against Google. */
+	private syncedPortion(body: string): string {
+		return this.sectionHeading ? extractSection(body, this.sectionHeading) : stripHeadingSections(body, this.excludeHeadings);
+	}
+
+	/** `fullBody` with its synced portion replaced by `newSynced`, leaving any excluded/local-only section untouched. */
+	private mergeBody(fullBody: string, newSynced: string): string {
+		if (this.sectionHeading) return replaceSection(fullBody, this.sectionHeading, newSynced);
+		if (this.excludeHeadings.length) return mergeExcluded(fullBody, this.excludeHeadings, newSynced);
+		return newSynced;
+	}
 
 	isTaskFrontmatter(fm: Record<string, unknown> | undefined): boolean {
 		if (!fm) return false;
@@ -90,7 +124,7 @@ export class TaskNoteRepository {
 		const title = this.cfg.storeTitleInFilename || typeof fm[f.title] !== "string" || !fm[f.title]
 			? file.basename
 			: String(fm[f.title]);
-		const notes = readBody ? splitBody(await this.app.vault.cachedRead(file)).body.trim() : "";
+		const notes = readBody ? this.syncedPortion(splitBody(await this.app.vault.cachedRead(file)).body.trim()) : "";
 		const modifiedFm = typeof fm[f.dateModified] === "string" ? Date.parse(fm[f.dateModified] as string) : NaN;
 		return {
 			file,
@@ -103,6 +137,7 @@ export class TaskNoteRepository {
 			notes,
 			contexts: asStringArray(fm[f.contexts]).map(normaliseContext),
 			projects: asStringArray(fm[f.projects]),
+			priority: typeof fm[f.priority] === "string" && fm[f.priority] ? (fm[f.priority] as string) : this.cfg.defaultPriority,
 			googleTaskId: typeof fm[this.idProperty] === "string" ? (fm[this.idProperty] as string) : null,
 			listId: typeof fm[this.listIdProperty] === "string" ? (fm[this.listIdProperty] as string) : null,
 			modified: Math.max(file.stat.mtime, Number.isNaN(modifiedFm) ? 0 : modifiedFm),
@@ -122,7 +157,8 @@ export class TaskNoteRepository {
 		}, this.cfg.filename, created);
 		const path = this.availablePath(this.cfg.tasksFolder, name);
 		this.touched.add(path);
-		const file = await this.app.vault.create(path, writeBody && w.notes ? w.notes.trim() + "\n" : "");
+		const initialBody = writeBody ? this.mergeBody("", w.notes.trim()) : "";
+		const file = await this.app.vault.create(path, initialBody ? initialBody + "\n" : "");
 		const now = created.toISOString();
 		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
 			const f = this.cfg.fields;
@@ -145,8 +181,9 @@ export class TaskNoteRepository {
 		this.touched.add(file.path);
 		if (writeBody && w.notes.trim() !== task.notes.trim()) {
 			await this.app.vault.process(file, (content) => {
-				const { frontmatter } = splitBody(content);
-				return frontmatter + (w.notes.trim() ? w.notes.trim() + "\n" : "");
+				const { frontmatter, body } = splitBody(content);
+				const merged = this.mergeBody(body, w.notes.trim());
+				return frontmatter + (merged ? merged + "\n" : "");
 			});
 		}
 		const now = new Date().toISOString();
@@ -226,6 +263,8 @@ export class TaskNoteRepository {
 		if (w.parentLink) fm[f.projects] = withParentLink(asStringArray(fm[f.projects]), w.parentLink);
 		fm[this.idProperty] = w.googleTaskId;
 		fm[this.listIdProperty] = w.listId;
+		if (w.sourceLinks?.length) fm[this.linksProperty] = w.sourceLinks;
+		else delete fm[this.linksProperty];
 	}
 
 	private async ensureFolder(path: string) {
