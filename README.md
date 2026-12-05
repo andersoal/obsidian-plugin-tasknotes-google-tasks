@@ -216,12 +216,27 @@ With **Ask me**, the completion or deletion waits, and a window asks once. Reope
 - **Sync log** (or the **Show sync log** command): lists what the last 50 syncs that changed something did, task by task, plus any errors. It's kept in `sync-state.json`, and a sync that changes nothing adds no entry, so it doesn't cause extra file writes.
 - **Reset sync state**: forgets the last-sync snapshot and keeps the frontmatter links. Use it to get past the deletion safety net on purpose. A deletion that the safety net blocked can go through on the next sync.
 
+## Language
+
+The plugin follows the TaskNotes design for languages. **Interface language** is the first setting. It has three kinds of choice:
+
+- **Same as TaskNotes** (default): the plugin uses the language you chose in TaskNotes. If TaskNotes is not installed, it uses the Obsidian language.
+- **Same as Obsidian**: the plugin uses the language of Obsidian itself (**Settings → General → Language**). TaskNotes calls this choice System default. It does not use the language of your operating system.
+- A language by its own name, for example **Português (Brasil)**.
+
+The plugin ships English and Portuguese. A language that it does not ship shows English. The text on the settings screen, the status bar, the menu and the notices changes at once. Command names change after you reload the plugin.
+
+Some text stays in English on purpose. This includes the messages of the automation API (see [docs/AUTOMATION.md](docs/AUTOMATION.md)), the lines of the sync log, and the text that Google sends back.
+
+To add a language, copy `src/i18n/locales/pt.ts`, translate the values, and add it to `src/i18n/index.ts`. The compiler reports a missing key, and `npm test` checks the placeholders.
+
 ## Settings reference
 
 Every setting, its default, and where to read more. The settings screen groups them in the same sections.
 
 | Section | Setting | Default | Details |
 | --- | --- | --- | --- |
+| Language | Interface language | Same as TaskNotes | [Language](#language) |
 | Google account | Secrets storage | secrets.json (file, syncs) | [Setting up Google access](#setting-up-google-access) |
 | Google account | Sign-in tokens | Keychain (this device) (Keychain only) | [Setting up Google access](#setting-up-google-access) |
 | Google account | Sign-in entry name | google-tasks-tokens (Keychain only) | [Setting up Google access](#setting-up-google-access) |

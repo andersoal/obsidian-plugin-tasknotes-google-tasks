@@ -1,4 +1,4 @@
-import { Menu, Notice, Platform, Plugin, setIcon, TAbstractFile, TFile } from "obsidian";
+import { getLanguage, Menu, Notice, Platform, Plugin, setIcon, TAbstractFile, TFile } from "obsidian";
 import { refresh, revoke, signIn } from "./google/auth";
 import { SignInCancelledError, SignInEndedError } from "./google/authErrors";
 import { mergeLegacySecrets, mergeLegacyState, splitLegacyData } from "./migration";
@@ -9,6 +9,8 @@ import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
 import { SettingsTab } from "./settingsTab";
 import { SyncEngine, SyncSummary } from "./sync/engine";
 import { changeMapping, checkNewList, ListResult, MapChange } from "./sync/lists";
+import { AVAILABLE_LOCALES, setLocale, t, tCount } from "./i18n";
+import { resolveLocale } from "./i18n/resolve";
 import { describeSummary, statusView } from "./status";
 import { SyncLogModal } from "./syncLogModal";
 import { SyncStateStore } from "./syncStateStore";
@@ -62,6 +64,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	async onload() {
 		this.syncStateStore = new SyncStateStore(this.app.vault.adapter, this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`);
 		await this.loadSettings();
+		this.applyLocale();
 		this.api = new TasksApi(() => this.getAccessToken());
 
 		this.statusBar = this.addStatusBarItem();
@@ -69,21 +72,23 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		this.statusBar.addEventListener("click", (e) => this.openStatusMenu(e));
 		this.statusBar.addEventListener("mouseenter", () => this.updateStatusBar()); // so the "next sync in" time is fresh
 		this.updateStatusBar();
+		// TaskNotes may load after this plugin, so look at its language again when Obsidian is ready.
+		this.app.workspace.onLayoutReady(() => { this.applyLocale(); this.updateStatusBar(); });
 
 		// A phone has no status bar, so there the ribbon button opens the same menu and summary.
-		this.addRibbonIcon("refresh-cw", "Sync with Google Tasks", (e) => (Platform.isMobile ? this.openStatusMenu(e) : void this.sync(true)));
-		this.addCommand({ id: "sync", name: "Sync with Google Tasks", callback: () => void this.sync(true) });
-		this.addCommand({ id: "refresh-lists", name: "Refresh Google Tasks lists", callback: () => void this.refreshLists() });
-		this.addCommand({ id: "sign-in", name: "Sign in to Google", callback: () => void this.signIn() });
-		this.addCommand({ id: "copy-settings-markdown", name: "Copy settings as Markdown", callback: () => void this.copySettingsMarkdown() });
-		this.addCommand({ id: "sync-only-here", name: "Sync automatically only on this computer", callback: () => {
+		this.addRibbonIcon("refresh-cw", t("command.sync"), (e) => (Platform.isMobile ? this.openStatusMenu(e) : void this.sync(true)));
+		this.addCommand({ id: "sync", name: t("command.sync"), callback: () => void this.sync(true) });
+		this.addCommand({ id: "refresh-lists", name: t("command.refreshLists"), callback: () => void this.refreshLists() });
+		this.addCommand({ id: "sign-in", name: t("command.signIn"), callback: () => void this.signIn() });
+		this.addCommand({ id: "copy-settings-markdown", name: t("command.copyMarkdown"), callback: () => void this.copySettingsMarkdown() });
+		this.addCommand({ id: "sync-only-here", name: t("command.syncOnlyHere"), callback: () => {
 			if (this.hostname) void this.setSyncHost(this.hostname);
-			else new Notice("Google Tasks: only a desktop computer can be the one that syncs.");
+			else new Notice(t("notice.desktopOnly"));
 		} });
-		this.addCommand({ id: "sync-anywhere", name: "Sync automatically on every device", callback: () => void this.setSyncHost("") });
-		this.addCommand({ id: "pending-subtask-decisions", name: "Pending subtask decisions", callback: () => this.openSubtaskDecisions() });
-		this.addCommand({ id: "show-sync-log", name: "Show sync log", callback: () => new SyncLogModal(this.app, this.settings.syncLog).open() });
-		this.addCommand({ id: "toggle-status-bar", name: "Toggle status bar sync status", callback: () => void this.setStatusBarVisible(!this.settings.showStatusBar) });
+		this.addCommand({ id: "sync-anywhere", name: t("command.syncAnywhere"), callback: () => void this.setSyncHost("") });
+		this.addCommand({ id: "pending-subtask-decisions", name: t("command.pendingDecisions"), callback: () => this.openSubtaskDecisions() });
+		this.addCommand({ id: "show-sync-log", name: t("command.showLog"), callback: () => new SyncLogModal(this.app, this.settings.syncLog).open() });
+		this.addCommand({ id: "toggle-status-bar", name: t("command.toggleStatusBar"), callback: () => void this.setStatusBarVisible(!this.settings.showStatusBar) });
 
 		this.addSettingTab(new SettingsTab(this.app, this));
 
@@ -193,7 +198,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	private makeSecretsStore(backend: SecretsBackend) {
 		if (backend === "os" && !this.app.secretStorage) {
 			// The vault came from a newer Obsidian (1.11.4 added the Keychain API). Use the file here, and say so.
-			new Notice("Google Tasks: this Obsidian version has no Keychain. Using secrets.json on this device. Update Obsidian to use the Keychain.", 15_000);
+			new Notice(t("notice.noKeychain"), 15_000);
 			backend = "file";
 		}
 		return createSecretsStore(backend, this.app, this.pluginDir(), () => this.settings.keychainNames, this.settings.tokensLocation);
@@ -329,17 +334,17 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		const abort = new AbortController();
 		this.signInAbort = abort;
 		try {
-			new Notice("Opening Google sign-in in your browser…");
+			new Notice(t("notice.signInOpening"));
 			const tokens = await signIn(this.client(), abort.signal);
 			this.secrets.tokens = tokens;
 			await this.saveSecrets();
 			this.signInEnded = false;
 			this.updateStatusBar();
-			new Notice("Signed in to Google Tasks.");
+			new Notice(t("notice.signedIn"));
 			await this.refreshLists();
 		} catch (e) {
-			if (e instanceof SignInCancelledError) new Notice("Google sign-in cancelled.");
-			else new Notice(`Google sign-in failed: ${errorMessage(e)}`, 10_000);
+			if (e instanceof SignInCancelledError) new Notice(t("notice.signInCancelled"));
+			else new Notice(t("notice.signInFailed", { error: errorMessage(e) }), 10_000);
 		} finally {
 			if (this.signInAbort === abort) this.signInAbort = null;
 		}
@@ -396,7 +401,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		if (!this.secrets.tokens) return { ok: false, message: "Sign in to Google first." };
 		const summary = await this.sync(true);
 		if (!summary) return { ok: false, message: this.signInEnded ? "Google ended the sign-in. Sign in again in the settings." : "The sync did not run." };
-		return { ok: summary.errors.length === 0, message: describeSummary(summary), summary };
+		return { ok: summary.errors.length === 0, message: describeSummary(summary, true), summary };
 	}
 
 	/** The lists as the plugin knows them, with their contexts. Call refreshLists() first for Google's current lists. */
@@ -408,9 +413,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		try {
 			await new SyncEngine(this.app, this.api, this.settings).refreshLists();
 			await this.saveSettings();
-			new Notice(`Found ${this.settings.listMappings.filter((m) => m.present).length} Google Tasks lists.`);
+			new Notice(tCount("notice.foundLists", this.settings.listMappings.filter((m) => m.present).length));
 		} catch (e) {
-			new Notice(`Could not load Google Tasks lists: ${errorMessage(e)}`, 10_000);
+			new Notice(t("notice.listsFailed", { error: errorMessage(e) }), 10_000);
 		}
 	}
 
@@ -430,7 +435,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			this.changeTimer = null;
 		}
 		this.updateStatusBar();
-		if (!quiet) new Notice(host ? `Google Tasks: only ${host} syncs automatically now.` : "Google Tasks: every device syncs automatically now.");
+		if (!quiet) new Notice(host ? t("notice.onlyHost", { host }) : t("notice.everyDevice"));
 	}
 
 	/** `interactive` syncs (command, ribbon, button) run even when automatic sync is paused on this device. */
@@ -438,11 +443,11 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		if (!interactive && !this.syncHere) return null;
 		if (!interactive && this.signInEnded) return null;
 		if (this.syncing) {
-			if (interactive) new Notice("A Google Tasks sync is already running.");
+			if (interactive) new Notice(t("notice.syncRunning"));
 			return null;
 		}
 		if (!this.secrets.tokens) {
-			if (interactive) new Notice("Sign in to Google in the TaskNotes Google Tasks settings first.");
+			if (interactive) new Notice(t("notice.signInFirst"));
 			return null;
 		}
 		this.syncing = true;
@@ -460,7 +465,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			await this.askNewSubtaskDecisions();
 			const changed = s.pushed + s.pulled + s.createdLocal + s.createdRemote + s.deletedLocal + s.deletedRemote + s.completedRemote;
 			if (s.errors.length) {
-				new Notice(`Google Tasks sync finished with ${s.errors.length} error(s). See the developer console.`, 10_000);
+				new Notice(tCount("notice.syncErrors", s.errors.length), 10_000);
 				console.warn("[tasknotes-google-tasks] sync errors", s.errors);
 			} else if (interactive || changed) {
 				new Notice(describeSummary(s));
@@ -474,7 +479,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			// Log text, not the Error object: log collectors such as Logstravaganza serialize an Error as "{}".
 			this.lastFailure = errorMessage(e);
 			console.error(`[tasknotes-google-tasks] sync failed: ${errorMessage(e)}${e instanceof Error && e.stack ? `\n${e.stack}` : ""}`);
-			new Notice(`Google Tasks sync failed: ${errorMessage(e)}`, 10_000);
+			new Notice(t("notice.syncFailed", { error: errorMessage(e) }), 10_000);
 			return null;
 		} finally {
 			this.syncing = false;
@@ -503,7 +508,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		const pending = this.settings.pendingSubtaskDecisions;
 		const open = Object.keys(pending).filter((id) => !pending[id].answer);
 		if (!open.length) {
-			new Notice("Google Tasks: no pending subtask decisions.");
+			new Notice(t("notice.noDecisions"));
 			return;
 		}
 		new SubtaskDecisionModal(this.app, open.map((id) => ({ id, ...pending[id] })), async (id, answer) => {
@@ -515,7 +520,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	/** Copy the settings with their hints and values to the clipboard, for a chat or an agent. Holds no secret. */
 	async copySettingsMarkdown() {
 		await navigator.clipboard.writeText(new SettingsTab(this.app, this).toMarkdown());
-		new Notice("Google Tasks: settings copied as Markdown (no secrets).");
+		new Notice(t("notice.copiedMarkdown"));
 	}
 
 	/**
@@ -528,7 +533,17 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, ...config } = this.settings;
 		const data = which === "settings" ? config : { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog };
 		await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
-		new Notice(`Google Tasks: ${which === "settings" ? "settings" : "sync state"} copied as JSON (no secrets).`);
+		new Notice(t(which === "settings" ? "notice.copiedSettingsJson" : "notice.copiedStateJson"));
+	}
+
+	/** Pick the language: this plugin's setting, which can follow TaskNotes or the system. Command names change at the next reload. */
+	applyLocale() {
+		const tn = (this.app as unknown as { plugins?: { plugins?: Record<string, any> } }).plugins?.plugins?.tasknotes;
+		const taskNotes: string | undefined = tn?.i18n?.getCurrentLocale?.() ?? tn?.settings?.uiLanguage;
+		// "Same as Obsidian" (the "system" choice, called System default in TaskNotes) is the Obsidian language. The browser languages are only a fallback.
+		let obsidian = "";
+		try { obsidian = getLanguage(); } catch { /* an Obsidian older than 1.8 has no getLanguage */ }
+		setLocale(resolveLocale(this.settings.uiLanguage, taskNotes, obsidian ? [obsidian] : [...(navigator.languages ?? []), navigator.language], AVAILABLE_LOCALES));
 	}
 
 	refreshStatusBar() {
@@ -555,7 +570,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		}
 		if (v.text) this.statusBar.createSpan({ text: v.text, cls: "tngt-status-text" });
 		// The first line names the plugin, because the icon style has no text to say whose status this is.
-		this.statusBar.setAttr("aria-label", [this.manifest.name, ...v.lines, "Click for options."].join("\n"));
+		this.statusBar.setAttr("aria-label", [this.manifest.name, ...v.lines, t("status.clickForOptions")].join("\n"));
 	}
 
 	private statusView(busyText?: string) {
@@ -582,14 +597,14 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		for (const line of Platform.isMobile ? [this.manifest.name, ...v.lines] : [this.manifest.name]) menu.addItem((i) => i.setTitle(line).setDisabled(true));
 		menu.addSeparator();
 		const needsSignIn = !this.secrets.tokens || this.signInEnded;
-		if (needsSignIn) menu.addItem((i) => i.setTitle("Sign in to Google").setIcon("log-in").onClick(() => void this.signIn()));
-		else menu.addItem((i) => i.setTitle("Sync now").setIcon("refresh-cw").setDisabled(this.syncing).onClick(() => void this.sync(true)));
+		if (needsSignIn) menu.addItem((i) => i.setTitle(t("menu.signIn")).setIcon("log-in").onClick(() => void this.signIn()));
+		else menu.addItem((i) => i.setTitle(t("menu.syncNow")).setIcon("refresh-cw").setDisabled(this.syncing).onClick(() => void this.sync(true)));
 		const pending = Object.keys(this.settings.pendingSubtaskDecisions).length;
-		if (pending) menu.addItem((i) => i.setTitle(`Decide about ${pending} subtask${pending === 1 ? "" : "s"}`).setIcon("help-circle").onClick(() => this.openSubtaskDecisions()));
-		menu.addItem((i) => i.setTitle("Show sync log").setIcon("scroll-text").onClick(() => new SyncLogModal(this.app, this.settings.syncLog).open()));
+		if (pending) menu.addItem((i) => i.setTitle(tCount("menu.decide", pending)).setIcon("help-circle").onClick(() => this.openSubtaskDecisions()));
+		menu.addItem((i) => i.setTitle(t("menu.showLog")).setIcon("scroll-text").onClick(() => new SyncLogModal(this.app, this.settings.syncLog).open()));
 		if (this.syncHere) {
 			menu.addItem((i) => i
-				.setTitle(this.settings.autoSync ? "Pause automatic sync" : "Resume automatic sync")
+				.setTitle(this.settings.autoSync ? t("menu.pause") : t("menu.resume"))
 				.setIcon(this.settings.autoSync ? "pause" : "play")
 				.onClick(async () => {
 					this.settings.autoSync = !this.settings.autoSync;
@@ -597,7 +612,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 					this.restartInterval();
 				}));
 		}
-		menu.addItem((i) => i.setTitle("Open settings").setIcon("settings").onClick(() => {
+		menu.addItem((i) => i.setTitle(t("menu.openSettings")).setIcon("settings").onClick(() => {
 			const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
 			setting?.open();
 			setting?.openTabById(this.manifest.id);

@@ -13,6 +13,7 @@ src/
   secretsStore.ts      Stores the OAuth client and tokens: a file, or Obsidian's secret storage
   migration.ts         Pure logic: moves the fields that older versions kept in data.json to the two stores above
   safeJson.ts          Pure logic: reads a JSON file, and backs it up if it is damaged
+  i18n/                Messages: index.ts (t), resolve.ts (which language), locales/en.ts (source), locales/pt.ts
   status.ts            Pure logic: what the status bar and its tooltip show (state, icon, text, attention count)
   syncLogModal.ts      The "Show sync log" window
   subtaskDecisionModal.ts  The "Ask me" window for completing or deleting a parent with open subtasks
