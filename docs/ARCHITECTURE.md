@@ -9,7 +9,7 @@ src/
   main.ts              Plugin entry: commands, ribbon, status bar, timer, token refresh, sync lock
   settings.ts          Settings types and defaults (persisted to data.json)
   settingsTab.ts       Settings UI: account, sync, list ↔ context mapping, behaviour, TaskNotes, advanced
-  syncStateStore.ts    Reads and writes sync-state.json (records, ignored IDs, pending subtask questions, sync log)
+  syncStateStore.ts    Reads and writes sync-state.json (records, ignored IDs, pending subtask questions, sync log, list mappings)
   secretsStore.ts      Stores the OAuth client and tokens: a file, or Obsidian's secret storage
   migration.ts         Pure logic: moves the fields that older versions kept in data.json to the two stores above
   safeJson.ts          Pure logic: reads a JSON file, and backs it up if it is damaged
@@ -70,7 +70,7 @@ With a title-in-filename setup (the TaskNotes default), a remote rename results 
 
 `fingerprint` is a hash of the normalised `SyncFields` (`title`, `status`, `date`, `notes`, `context`) as they were after the last successful sync. It is a three-way-merge base without storing full copies. The engine compares each side's current fingerprint with it to tell which side changed. `path` is informational only. `parent` is the Google parent as of the last sync. It's only kept while **Subtask links** is "Both ways", and it stays out of the fingerprint, so moving or nesting a task never counts as an edit.
 
-Records, the ignored IDs below, pending subtask questions and the sync log are saved in `sync-state.json`, apart from the settings in `data.json`. That keeps bookkeeping the user never edits out of the file they do, and `main.ts` writes a file only when its content changed, because each write wakes every device syncing the vault.
+Records, the ignored IDs below, pending subtask questions, the sync log and the list mappings are saved in `sync-state.json`, apart from the settings in `data.json`. The list mappings hold the IDs and names of Google lists, so they stay out of `data.json`, which some people share. That keeps bookkeeping the user never edits out of the file they do, and `main.ts` writes a file only when its content changed, because each write wakes every device syncing the vault.
 
 `settings.ignoredRemoteIds` holds Google tasks whose local note was deleted while **Propagate deletions** was off, or while deleting a note was set to complete the Google task. They are never re-imported.
 
@@ -145,7 +145,7 @@ The OAuth client and tokens live in the secrets store, not in `data.json`. That 
 
 **Creating lists.** `checkNewList` (`lists.ts`) checks a new list: it refuses a context that already maps to a list and a title that Google already has. `SyncEngine.createList` creates one list and maps it to its context. The settings screen and the plugin's `createList` call it. A sync creates lists only if `createListsAutomatically` is on. `planListCreations` then picks one list per context on a note that no list maps to, named like the context, at most `MAX_LISTS_PER_SYNC` (3). It never creates a list whose title Google already has, because that would duplicate it. The plugin never deletes or renames lists. `changeMapping` changes the context or the sync switch of an existing list. The plugin's public functions (`createList`, `mapList`, `getLists`, `runSync`) are for scripts. `docs/AUTOMATION.md` describes them. A script must not edit `data.json` while Obsidian runs, because the plugin writes its settings from memory.
 
-**Migration.** `loadSettings` calls `splitLegacyData`, `mergeLegacyState` and `mergeLegacySecrets` (`migration.ts`). They take the legacy `records`, `ignoredRemoteIds`, `clientId`, `clientSecret` and `tokens` from `data.json` only when the target store is empty, so newer data is never overwritten. The legacy keys never stay in the settings object. `main.ts` writes `secrets.json` first. Then `saveSettings` writes `sync-state.json` before `data.json`. If the process stops between those writes, the records are already saved, and the next load ignores the stale copy in `data.json`.
+**Migration.** `loadSettings` calls `splitLegacyData`, `mergeLegacyState` and `mergeLegacySecrets` (`migration.ts`). They take the legacy `records`, `ignoredRemoteIds`, `listMappings`, `clientId`, `clientSecret` and `tokens` from `data.json` only when the target store is empty, so newer data is never overwritten. The legacy keys never stay in the settings object. `main.ts` writes `secrets.json` first. Then `saveSettings` writes `sync-state.json` before `data.json`. If the process stops between those writes, the records are already saved, and the next load ignores the stale copy in `data.json`.
 
 **Damaged files.** Both stores read through `readJsonObject` (`safeJson.ts`). A missing file gives the defaults. A file that is not a JSON object is copied to `<name>.corrupt-<time>` first. Then the store uses the defaults. The next save then cannot destroy the only copy. A file that exists but cannot be read throws, and the plugin does not start. Each result is a deep copy of the defaults, so callers cannot change the defaults by accident.
 

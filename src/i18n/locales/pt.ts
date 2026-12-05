@@ -259,7 +259,7 @@ export const pt: Record<keyof typeof en, string> = {
 	"advanced.copySettingsJson.name": "Copiar configurações como JSON",
 	"advanced.copySettingsJson.desc": "Copia o que o data.json guarda: cada configuração e seu valor, como JSON. Não contém segredos, só os nomes das entradas do Keychain.",
 	"advanced.copyStateJson.name": "Copiar estado da sincronização como JSON",
-	"advanced.copyStateJson.desc": "Copia o que o sync-state.json guarda: as tarefas vinculadas (com os caminhos das notas), os IDs ignorados, as perguntas de subtarefas pendentes e o log de sincronização. Pode ser longo. Não contém nenhum segredo.",
+	"advanced.copyStateJson.desc": "Copia o que o sync-state.json guarda: as tarefas vinculadas (com os caminhos das notas), os IDs ignorados, as perguntas de subtarefas pendentes, o log de sincronização e as listas do Google com seus contextos. Pode ser longo. Não contém nenhum segredo.",
 	"advanced.idProperty.name": "Propriedade do ID da tarefa do Google",
 	"advanced.idProperty.desc": "Chave do frontmatter que vincula uma nota à tarefa dela no Google. Mudá-la desvincula as notas existentes.",
 	"advanced.listIdProperty.name": "Propriedade do ID da lista do Google",
