@@ -1,5 +1,5 @@
 import type { TokenSet } from "./google/auth";
-import type { DateMapping, SyncRecord } from "./sync/model";
+import type { DateMapping, ParentAction, PendingSubtaskDecision, SyncRecord } from "./sync/model";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
 export interface ListMapping {
@@ -66,10 +66,19 @@ export interface PluginSettings {
 	/** Link already-completed tasks that have never been synced (both directions). */
 	includeCompletedOnLink: boolean;
 
+	/** Completing a parent in Obsidian while it has open subtasks in Google. "google" = Google's own behaviour. */
+	parentCompleteAction: ParentAction;
+	/** Deleting a parent's note in Obsidian while it has subtasks in Google. */
+	parentDeleteAction: Exclude<ParentAction, "hold">;
+	/** Moving a parent to another list: its subtasks follow (Google), or move to the top level and stay. */
+	parentMoveAction: "google" | "unnest";
+
 	/** Keyed by Google task ID. */
 	records: Record<string, SyncRecord>;
 	/** Google task IDs the user unlinked; never re-imported. */
 	ignoredRemoteIds: string[];
+	/** Saved in sync-state.json. */
+	pendingSubtaskDecisions: Record<string, PendingSubtaskDecision>;
 }
 
 export const DEFAULT_SETTINGS: PluginSettings = {
@@ -115,6 +124,11 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	propagateDeletions: true,
 	includeCompletedOnLink: false,
 
+	parentCompleteAction: "google",
+	parentDeleteAction: "google",
+	parentMoveAction: "google",
+
 	records: {},
 	ignoredRemoteIds: [],
+	pendingSubtaskDecisions: {},
 };

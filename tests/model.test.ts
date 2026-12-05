@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+	parentAction,
+	PendingSubtaskDecision,
+	subtasksOf,
 	dateTargets,
 	decodeGoogleNotes,
 	dueFromGoogle,
@@ -169,4 +172,32 @@ test("taskFilename follows TaskNotes' custom template", () => {
 	assert.equal(taskFilename(ctx, { ...custom("_{{title}}"), storeTitleInFilename: true }, now), "Buy milk");
 	assert.equal(taskFilename(ctx, { ...custom("_{{title}}"), format: "zettel" }, now), "Buy milk");
 	assert.equal(taskFilename(ctx, custom("  "), now), "Buy milk");
+});
+
+test("subtasksOf finds direct, not-deleted subtasks, optionally only open ones", () => {
+	const tasks = [
+		{ id: "p", status: "needsAction" },
+		{ id: "a", parent: "p", status: "needsAction" },
+		{ id: "b", parent: "p", status: "completed" },
+		{ id: "c", parent: "p", status: "needsAction", deleted: true },
+		{ id: "d", parent: "other", status: "needsAction" },
+	];
+	assert.deepEqual(subtasksOf(tasks, "p", false), ["a", "b"]);
+	assert.deepEqual(subtasksOf(tasks, "p", true), ["a"]);
+});
+
+test("parentAction uses the setting, holds and records a question for ask, then uses the answer", () => {
+	const pending: Record<string, PendingSubtaskDecision> = {};
+	assert.equal(parentAction("google", pending, "p", "complete", "P"), "google");
+	assert.equal(parentAction("unnest", pending, "p", "complete", "P"), "unnest");
+	assert.deepEqual(pending, {}, "non-ask settings record nothing");
+	assert.equal(parentAction("ask", pending, "p", "complete", "P"), "hold");
+	assert.deepEqual(pending.p, { kind: "complete", title: "P" });
+	pending.p.asked = true;
+	assert.equal(parentAction("ask", pending, "p", "complete", "P"), "hold");
+	assert.equal(pending.p.asked, true, "asking again keeps the existing question");
+	pending.p.answer = "unnest";
+	assert.equal(parentAction("ask", pending, "p", "complete", "P"), "unnest");
+	assert.equal(parentAction("ask", pending, "p", "delete", "P"), "hold", "an answer for completing doesn't apply to deleting");
+	assert.deepEqual(pending.p, { kind: "delete", title: "P" });
 });

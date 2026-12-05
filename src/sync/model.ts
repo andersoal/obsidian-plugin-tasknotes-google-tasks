@@ -85,6 +85,59 @@ export function resolve(
 	return localModified >= remoteModified ? { kind: "push" } : { kind: "pull" };
 }
 
+// ---- Subtasks --------------------------------------------------------------
+
+/**
+ * What happens to a parent's subtasks when the parent is completed or deleted
+ * from Obsidian. "google" is what Google itself does: it completes or deletes
+ * them too. "unnest" moves them to the top level first, "hold" keeps the
+ * parent's change off Google until its subtasks are done, and "ask" holds the
+ * change until the user picks one of the others.
+ */
+export type ParentAction = "google" | "unnest" | "hold" | "ask";
+export type DecidedParentAction = Exclude<ParentAction, "ask">;
+
+export interface PendingSubtaskDecision {
+	kind: "complete" | "delete";
+	title: string;
+	/** The user's pick; applied at the next sync. */
+	answer?: DecidedParentAction;
+	/** The "Ask" window was already shown once for this one. */
+	asked?: boolean;
+}
+
+/** Direct subtasks of `parentId` that Google still has; `openOnly` skips completed ones. */
+export function subtasksOf(
+	tasks: Iterable<{ id: string; parent?: string; status: string; deleted?: boolean }>,
+	parentId: string,
+	openOnly: boolean,
+): string[] {
+	const out: string[] = [];
+	for (const t of tasks) {
+		if (t.parent === parentId && !t.deleted && !(openOnly && t.status === "completed")) out.push(t.id);
+	}
+	return out;
+}
+
+/**
+ * The action for one parent: the user's answer to an earlier "Ask" if there is
+ * one, otherwise the setting. "ask" records a pending decision in `pending` and
+ * returns "hold" until it's answered.
+ */
+export function parentAction(
+	setting: ParentAction,
+	pending: Record<string, PendingSubtaskDecision>,
+	id: string,
+	kind: PendingSubtaskDecision["kind"],
+	title: string,
+): DecidedParentAction {
+	const p = pending[id];
+	if (p?.kind === kind && p.answer) return p.answer;
+	if (setting !== "ask") return setting;
+	if (p?.kind !== kind) pending[id] = { kind, title };
+	return "hold";
+}
+
 // ---- Status <-> Google -----------------------------------------------------
 
 export interface StatusConfig {

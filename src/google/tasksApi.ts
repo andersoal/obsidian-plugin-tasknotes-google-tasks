@@ -114,6 +114,11 @@ export class TasksApi {
 		await this.call("DELETE", `/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}`);
 	}
 
+	/** Make a subtask a top-level task in the same list (a move with no `parent`). */
+	async moveToTopLevel(listId: string, taskId: string): Promise<GoogleTask> {
+		return this.call("POST", `/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}/move`);
+	}
+
 	/**
 	 * Move a task to another list. The task keeps its ID. Falls back to
 	 * insert + delete (new ID) if the server rejects cross-list moves.
