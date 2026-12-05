@@ -118,6 +118,8 @@ googleTaskId: MTIzNDU2Nzg5
 googleTaskListId: MDk4NzY1NDMy
 ```
 
+If the Google task has links, such as the email it was created from with Gmail's "Add to Tasks", the note also gets them as a list in `googleTaskLinks` (**Google task links property** renames it). That property is informational: it's written from Google and never read back or sent. Google's API can't create or change a task's links, so a task created in Obsidian can't point at an email. To get a real Gmail link, create the task from Gmail; the plugin imports it and keeps the link.
+
 Google's task ID never changes when you rename a task, and frontmatter moves with the file when you rename it in Obsidian. Renaming either side therefore just syncs the new title across. Don't copy these properties to another note. If two notes share an ID, the second one becomes a new task.
 
 Besides the frontmatter, the plugin keeps its own record of every linked pair (so it can tell what changed since the last sync) in `sync-state.json`, next to `data.json` in `.obsidian/plugins/tasknotes-google-tasks/`. It's separate from the settings in `data.json` because it's internal bookkeeping, not something you edit — and it's the file "Reset sync state" below clears.
@@ -133,6 +135,7 @@ For each linked pair, the plugin remembers what both sides looked like after the
 
 - Changing a note's first mapped context (for example `work` → `home`) moves the Google task to the `home` list. Reordering `contexts` so a different mapped context comes first counts as a move too.
 - Moving the task to another synced list in Google Tasks swaps the old list's context on the note for the new list's context, in the same position. Other contexts, mapped or not, are kept. This works as long as Google keeps the task's ID. If a Google client re-creates the task instead (new ID), the old note is removed and the moved task is imported as a new note.
+- If Google refuses a direct move, the plugin recreates the task in the new list, which gives it a new ID and loses its Gmail links. It writes a warning to the developer console when that happens (it isn't in the sync log).
 - Removing every mapped context from a note leaves the Google task where it is, and later changes from Google won't add a context back.
 - Edits from Google that don't move the task between lists (title, status, date, notes) never change the note's contexts.
 
@@ -140,7 +143,7 @@ For each linked pair, the plugin remembers what both sides looked like after the
 
 With **Propagate deletions** on (the default), deleting a synced task on one side deletes it on the other. Deleted notes go to Obsidian's trash, so you can recover them. With it off, the pair is just unlinked.
 
-**When a synced note is deleted in Obsidian** can instead mark the Google task completed, so it stays in Google's completed list rather than disappearing. That task is never re-imported.
+**When a synced note is deleted in Obsidian** can instead mark the Google task completed, so it stays in Google's completed list rather than disappearing. That task is never re-imported. If the deleted note is a parent with open subtasks, the **Completing a parent** setting under [Subtasks](#subtasks) decides what happens to them.
 
 As a safety net, a sync refuses to delete more than half of your linked tasks at once (above 5). This protects you if the vault wasn't fully indexed, or if a list was emptied by accident.
 
@@ -165,6 +168,8 @@ With **Ask me**, the completion or deletion waits, and a window asks once. Reope
 - **Google Tasks date**: which TaskNotes date maps to the task's date in Google (see below).
 - **Order tasks in Google by priority** (off by default): sorts each synced list in Google, and the subtasks under each parent, by TaskNotes priority (using TaskNotes' own priority weights), then by date, soonest first. Once on, Obsidian owns the order, so reordering by hand in Google is undone at the next sync. Completed tasks aren't moved, and tasks that exist only in Google stay at the bottom. Only tasks that are out of place are moved.
 - **Sync note body**: turn this off to sync only the title, status and date. The marker line is still maintained.
+- **Headings to exclude from sync**: comma-separated headings (for example `Plan, Daybook`) whose sections stay out of what's sent to Google. Pulling a change from Google keeps those sections in the note.
+- **Synced section heading**: if set, only that section (the first match, at any heading level) goes to Google, and the rest of the note is never synced. It takes priority over **Headings to exclude from sync**.
 - **Include completed tasks when linking**: by default, completed tasks that have never been synced are skipped in both directions, so your Google history doesn't flood the vault.
 - **Use TaskNotes settings**: reads the tasks folder, task tag or property, property names and statuses from TaskNotes. Turn it off to set them yourself.
 - **Sync log** (or the **Show sync log** command): lists what the last 50 syncs that changed something did, task by task, plus any errors. It's kept in `sync-state.json`, and a sync that changes nothing adds no entry, so it doesn't cause extra file writes.
@@ -183,9 +188,12 @@ With **Ask me**, the completion or deletion waits, and a window asks once. Reope
 npm install
 npm run dev        # rebuild main.js on change
 npm test           # unit tests
+npm run test:integration -- <path to data.json> [name filter]   # real Google Tasks, see below
 npm run build      # type-check and production build
 npm run package    # build and write dist/tasknotes-google-tasks/ and a zip
 ```
+
+The integration test runs the real sync engine, with an in-memory vault, against two lists it creates in your Google account (named `zz-tasknotes-it-…`) and deletes at the end. It maps only those two lists, so your own lists are never read or changed. Pass the path to the plugin's `data.json` (or a file with the same `clientId`, `clientSecret` and `tokens.refreshToken`). It needs a network connection and your credentials, so it isn't part of `npm test`.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organised, and [docs/PUBLISHING.md](docs/PUBLISHING.md) for releases.
 
