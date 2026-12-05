@@ -1,6 +1,7 @@
 import type { ConflictPolicy, DateMapping, ParentAction, PendingSubtaskDecision, SubtaskLinkMode, SyncLogEntry, SyncRecord } from "./sync/model";
 import type { SecretsBackend, TokensLocation } from "./secretsStore";
 import { DEFAULT_KEYCHAIN_NAMES, KeychainNames } from "./keychainNames";
+import type { StatusStyle } from "./status";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
 export interface ListMapping {
@@ -50,6 +51,8 @@ export interface PluginSettings {
 	syncOnChange: boolean;
 	/** Show the last sync time in the status bar. */
 	showStatusBar: boolean;
+	/** "text" (the time of the last sync), "compact" (a task icon and the letter G) or "icon" (a small icon alone). The last two add a number when something needs attention. */
+	statusBarStyle: StatusStyle;
 	/** Hostname of the only computer that syncs automatically; "" means every device. */
 	syncHost: string;
 
@@ -116,6 +119,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	syncOnStartup: true,
 	syncOnChange: true,
 	showStatusBar: true,
+	statusBarStyle: "text",
 	syncHost: "",
 
 	secretsBackend: "file",

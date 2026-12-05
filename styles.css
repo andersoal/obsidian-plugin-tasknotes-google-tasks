@@ -25,3 +25,48 @@
 	-webkit-user-select: text;
 	user-select: text;
 }
+
+/* Status bar: clickable, with a small icon and a tone. */
+.tngt-status {
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-2);
+}
+
+.tngt-status-icon {
+	display: inline-flex;
+}
+
+.tngt-status-icon svg {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
+}
+
+.tngt-tone-muted {
+	color: var(--text-faint);
+}
+
+.tngt-tone-warn {
+	color: var(--text-warning);
+}
+
+.tngt-tone-error {
+	color: var(--text-error);
+}
+
+.tngt-spin svg {
+	animation: tngt-spin 1.2s linear infinite;
+}
+
+@keyframes tngt-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tngt-spin svg {
+		animation: none;
+	}
+}

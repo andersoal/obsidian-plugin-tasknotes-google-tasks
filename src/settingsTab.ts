@@ -230,11 +230,24 @@ export class SettingsTab extends PluginSettingTab {
 				await this.save();
 			}));
 		new Setting(el)
-			.setName("Show last sync time in status bar")
-			.setDesc("Shown only on a device that syncs automatically. Also available as the \"Toggle status bar sync time\" command.")
+			.setName("Show sync status in status bar")
+			.setDesc("Shown only on a device that syncs automatically. Click it for the actions: sync now, the sync log, pause, settings. Also available as the \"Toggle status bar sync status\" command.")
 			.addToggle((t) =>
 				t.setValue(this.s.showStatusBar).onChange(async (v) => {
 					await this.plugin.setStatusBarVisible(v);
+				}));
+		new Setting(el)
+			.setName("Status bar style")
+			.setDesc("Text shows the time of the last sync, with a short note when something needs attention. Compact shows a task icon and the letter G. Icon shows a small icon alone. Compact and Icon add a number when something needs attention. Hover for details in all three.")
+			.addDropdown((d) => d
+				.addOption("text", "Text (time of the last sync)")
+				.addOption("compact", "Compact (task icon and G)")
+				.addOption("icon", "Icon (minimal)")
+				.setValue(this.s.statusBarStyle)
+				.onChange(async (v) => {
+					this.s.statusBarStyle = v as "text" | "compact" | "icon";
+					await this.plugin.saveSettings();
+					this.plugin.refreshStatusBar();
 				}));
 		new Setting(el)
 			.setName("Sync now")
