@@ -238,13 +238,14 @@ export class SettingsTab extends PluginSettingTab {
 				}));
 		new Setting(el)
 			.setName("Status bar style")
-			.setDesc("Text shows the time of the last sync, with a short note when something needs attention. Icon is smaller: it shows a number only when something needs attention. Hover for details in both.")
+			.setDesc("Text shows the time of the last sync, with a short note when something needs attention. Compact shows a task icon and the letter G. Icon shows a small icon alone. Compact and Icon add a number when something needs attention. Hover for details in all three.")
 			.addDropdown((d) => d
 				.addOption("text", "Text (time of the last sync)")
+				.addOption("compact", "Compact (task icon and G)")
 				.addOption("icon", "Icon (minimal)")
 				.setValue(this.s.statusBarStyle)
 				.onChange(async (v) => {
-					this.s.statusBarStyle = v as "text" | "icon";
+					this.s.statusBarStyle = v as "text" | "compact" | "icon";
 					await this.plugin.saveSettings();
 					this.plugin.refreshStatusBar();
 				}));

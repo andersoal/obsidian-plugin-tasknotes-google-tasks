@@ -41,6 +41,16 @@ test("the icon style shows no text unless something needs attention, then only t
 	assert.equal(statusView(input({ signInEnded: true }), "icon", clock).text, "", "the icon colour says it, and the tooltip explains");
 });
 
+test("the compact style shows a task icon and the letter G, with the number when something needs attention", () => {
+	const idle = statusView(input(), "compact", clock);
+	assert.equal(idle.text, "G");
+	assert.equal(idle.icon, "check-square");
+	assert.equal(statusView(input({ lastRun: summary({ errors: ["a"] }), pendingDecisions: 2 }), "compact", clock).text, "G 3");
+	assert.equal(statusView(input({ syncing: true }), "compact", clock).icon, "refresh-cw", "other states keep their own icon");
+	assert.equal(statusView(input({ syncing: true }), "compact", clock).spin, true);
+	assert.equal(statusView(input({ autoSync: false }), "compact", clock).icon, "pause");
+});
+
 test("each state has its own icon and tone, and only syncing spins", () => {
 	const v = (o: Partial<StatusInput>) => statusView(input(o), "icon", clock);
 	assert.deepEqual([v({ syncing: true }).icon, v({ syncing: true }).spin], ["refresh-cw", true]);

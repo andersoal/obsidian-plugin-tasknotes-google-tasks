@@ -528,7 +528,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		this.statusBar.empty();
 		this.statusBar.removeClass("tngt-tone-normal", "tngt-tone-muted", "tngt-tone-warn", "tngt-tone-error");
 		this.statusBar.addClass(`tngt-tone-${v.tone}`);
-		if (this.settings.statusBarStyle === "icon") {
+		if (this.settings.statusBarStyle !== "text") {
 			const icon = this.statusBar.createSpan({ cls: "tngt-status-icon" });
 			setIcon(icon, v.icon);
 			icon.toggleClass("tngt-spin", v.spin);

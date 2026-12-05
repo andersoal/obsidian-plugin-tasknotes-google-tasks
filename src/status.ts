@@ -1,8 +1,12 @@
 /** What the status bar shows. No Obsidian imports, so tests can run it. */
 import type { SyncSummary } from "./sync/engine";
 
-/** "text": the time of the last sync, as before. "icon": a small icon, and a number when something needs attention. */
-export type StatusStyle = "text" | "icon";
+/**
+ * "text": the time of the last sync, as before.
+ * "compact": a task icon and the letter G, and a number when something needs attention.
+ * "icon": a small icon alone, and a number when something needs attention.
+ */
+export type StatusStyle = "text" | "compact" | "icon";
 
 export type StatusKind = "syncing" | "sign-in-ended" | "signed-out" | "error" | "paused" | "idle";
 
@@ -83,7 +87,8 @@ export function statusView(i: StatusInput, style: StatusStyle = "text", clock: (
 		"signed-out": { icon: "log-in", tone: "warn", spin: false },
 		error: { icon: "alert-triangle", tone: "warn", spin: false },
 		paused: { icon: "pause", tone: "muted", spin: false },
-		idle: { icon: "refresh-cw", tone: i.pendingDecisions ? "warn" : "normal", spin: false },
+		// The compact style shows a task icon when idle, so the letter G next to it reads as "Google Tasks".
+		idle: { icon: style === "compact" ? "check-square" : "refresh-cw", tone: i.pendingDecisions ? "warn" : "normal", spin: false },
 	};
 
 	const base = kind === "syncing" ? i.busyText ?? "syncing…"
@@ -96,6 +101,7 @@ export function statusView(i: StatusInput, style: StatusStyle = "text", clock: (
 		kind === "paused" ? "paused" : "",
 	].filter(Boolean);
 	const text = style === "text" ? `Google Tasks: ${[base, ...suffix].join(" · ")}`
+		: style === "compact" ? (attention ? `G ${attention}` : "G")
 		: attention ? String(attention) : "";
 
 	const lines: string[] = [];

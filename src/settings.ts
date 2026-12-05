@@ -51,7 +51,7 @@ export interface PluginSettings {
 	syncOnChange: boolean;
 	/** Show the last sync time in the status bar. */
 	showStatusBar: boolean;
-	/** "text" (the time of the last sync) or "icon" (a small icon, and a number when something needs attention). */
+	/** "text" (the time of the last sync), "compact" (a task icon and the letter G) or "icon" (a small icon alone). The last two add a number when something needs attention. */
 	statusBarStyle: StatusStyle;
 	/** Hostname of the only computer that syncs automatically; "" means every device. */
 	syncHost: string;
