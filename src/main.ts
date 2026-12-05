@@ -534,7 +534,8 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			icon.toggleClass("tngt-spin", v.spin);
 		}
 		if (v.text) this.statusBar.createSpan({ text: v.text, cls: "tngt-status-text" });
-		this.statusBar.setAttr("aria-label", [...v.lines, "Click for options."].join("\n"));
+		// The first line names the plugin, because the icon style has no text to say whose status this is.
+		this.statusBar.setAttr("aria-label", [this.manifest.name, ...v.lines, "Click for options."].join("\n"));
 	}
 
 	private statusView(busyText?: string) {
@@ -558,7 +559,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		const v = this.statusView();
 		const menu = new Menu();
 		if (Platform.isMobile) {
-			for (const line of v.lines) menu.addItem((i) => i.setTitle(line).setDisabled(true));
+			for (const line of [this.manifest.name, ...v.lines]) menu.addItem((i) => i.setTitle(line).setDisabled(true));
 			menu.addSeparator();
 		}
 		const needsSignIn = !this.secrets.tokens || this.signInEnded;
