@@ -11,6 +11,8 @@ src/
   settingsTab.ts       Settings UI: account, sync, list ↔ context mapping, behaviour, TaskNotes, advanced
   syncStateStore.ts    Reads and writes sync-state.json (records, ignored IDs, pending subtask questions, sync log)
   secretsStore.ts      Stores the OAuth client and tokens: a file, or Obsidian's secret storage
+  migration.ts         Pure logic: moves the fields that older versions kept in data.json to the two stores above
+  safeJson.ts          Pure logic: reads a JSON file, and backs it up if it is damaged
   syncLogModal.ts      The "Show sync log" window
   subtaskDecisionModal.ts  The "Ask me" window for completing or deleting a parent with open subtasks
   util.ts              Small shared helpers
@@ -138,7 +140,32 @@ Each per-task step runs inside `guard()`, so one failing task is reported and do
 
 The OAuth client and tokens live in the secrets store (`secrets.json` next to `data.json`, or Obsidian's own secret storage, which is per device), not in `data.json`. `getAccessToken()` refreshes them about 60 seconds before expiry and persists any rotated refresh token. Parallel API calls share one refresh. The token set also records `issuedAt`, the time of the sign-in. If Google answers a refresh with `invalid_grant`, the sign-in ended and refreshing again can never work. `refresh()` then throws `SignInEndedError`, with a message that names the likely cause (`authErrors.ts`). `main.ts` shows that message once, pauses the automatic syncs until the user signs in again, and shows "sign in needed" in the status bar. All HTTP goes through Obsidian's `requestUrl`, which avoids CORS and works on mobile. That is why only the initial sign-in needs the desktop app.
 
+**Migration.** `loadSettings` calls `splitLegacyData`, `mergeLegacyState` and `mergeLegacySecrets` (`migration.ts`). They take the legacy `records`, `ignoredRemoteIds`, `clientId`, `clientSecret` and `tokens` from `data.json` only when the target store is empty, so newer data is never overwritten. The legacy keys never stay in the settings object. `main.ts` writes `secrets.json` first. Then `saveSettings` writes `sync-state.json` before `data.json`. If the process stops between those writes, the records are already saved, and the next load ignores the stale copy in `data.json`.
+
+**Damaged files.** Both stores read through `readJsonObject` (`safeJson.ts`). A missing file gives the defaults. A file that is not a JSON object is copied to `<name>.corrupt-<time>` first. Then the store uses the defaults. The next save then cannot destroy the only copy. A file that exists but cannot be read throws, and the plugin does not start. Each result is a deep copy of the defaults, so callers cannot change the defaults by accident.
+
 Users bring their own OAuth client. A shared client ID would need Google's verification for the Tasks scope, and would share quota across every user.
+
+## Testing
+
+Unit tests cover the pure modules (`sync/model.ts`, `sync/lists.ts`, the sync-state split and the auth helpers). They run in plain Node and need no Google account:
+
+```bash
+npm test                  # tsx --test tests/*.test.ts
+npm run build             # type-check, then the production bundle
+```
+
+The integration test (`it/sync.it.ts`) runs the real `SyncEngine` against real Google Tasks, with an in-memory vault from `it/obsidian-shim.ts`. It is not part of `npm test`, because it needs a signed-in account:
+
+```bash
+npm run test:integration -- <path to secrets.json> [name filter]
+```
+
+- The file must hold `clientId`, `clientSecret` and `tokens.refreshToken`. That is the plugin's `secrets.json`, or an older `data.json` that still holds them. The test never prints them.
+- It creates two lists named `zz-tasknotes-it-…` and deletes them at the end. It maps only those lists, so your own lists stay untouched.
+- A name filter runs only the scenarios whose name contains the text.
+- Two scenarios (**Auth**) call only the token endpoint.
+- Not covered by any test: the settings screen, the notice and pause after a sign-in ends, and anything that needs a running Obsidian.
 
 ## Known limitations
 

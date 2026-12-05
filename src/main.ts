@@ -1,6 +1,7 @@
 import { Notice, Platform, Plugin, TAbstractFile, TFile } from "obsidian";
 import { refresh, revoke, signIn } from "./google/auth";
 import { SignInEndedError } from "./google/authErrors";
+import { mergeLegacySecrets, mergeLegacyState, splitLegacyData } from "./migration";
 import { TasksApi } from "./google/tasksApi";
 import { createSecretsStore, DEFAULT_SECRETS, Secrets, SecretsBackend, SecretsStore } from "./secretsStore";
 import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
@@ -123,29 +124,18 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		const data = (await this.loadData()) ?? {};
-		// Older versions kept lastSync, sync state (records/ignoredRemoteIds), and the OAuth client secret and tokens, in data.json.
-		const { lastSync: legacyLastSync, records: legacyRecords, ignoredRemoteIds: legacyIgnored, linkSubtasksToParent: legacyLink,
-			clientId: legacyClientId, clientSecret: legacyClientSecret, tokens: legacyTokens, ...rest } = data;
-		// The earlier "Link subtasks to their parent" toggle: off carries over as "off", on as the default "fromGoogle".
-		if (legacyLink === false && rest.subtaskLinkMode === undefined) rest.subtaskLinkMode = "off";
-		let state = await this.syncStateStore.load();
-		const stateIsEmpty = Object.keys(state.records).length === 0 && state.ignoredRemoteIds.length === 0;
-		const migratingState = stateIsEmpty && (legacyRecords || legacyIgnored);
-		if (migratingState) state = { records: legacyRecords ?? {}, ignoredRemoteIds: legacyIgnored ?? [], pendingSubtaskDecisions: {}, syncLog: [] };
+		const { rest, legacy } = splitLegacyData((await this.loadData()) ?? {});
+		const { state, migrated: migratingState } = mergeLegacyState(await this.syncStateStore.load(), legacy);
 		this.settings = { ...DEFAULT_SETTINGS, ...rest, ...state, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) } };
 		this.savedJson = JSON.stringify(this.settings);
 		this.secretsStore = createSecretsStore(this.settings.secretsBackend, this.app, this.pluginDir());
-		this.secrets = await this.secretsStore.load();
-		const migratingSecrets = !this.secrets.clientId && !this.secrets.clientSecret && !this.secrets.tokens && !!(legacyClientId || legacyClientSecret || legacyTokens);
-		if (migratingSecrets) {
-			this.secrets = { clientId: legacyClientId ?? "", clientSecret: legacyClientSecret ?? "", tokens: legacyTokens ?? null };
-			await this.saveSecrets();
-		}
+		const { secrets, migrated: migratingSecrets } = mergeLegacySecrets(await this.secretsStore.load(), legacy);
+		this.secrets = secrets;
+		if (migratingSecrets) await this.saveSecrets();
 		if (migratingState || migratingSecrets) await this.saveSettings(); // rewrites data.json without the migrated fields
 		const stored = Number(this.loadLocal(LAST_SYNC_KEY));
 		this.lastSync = stored > 0 ? stored : 0;
-		if (!this.lastSync && this.syncHere && Number(legacyLastSync) > 0) this.setLastSync(Number(legacyLastSync));
+		if (!this.lastSync && this.syncHere && Number(legacy.lastSync) > 0) this.setLastSync(Number(legacy.lastSync));
 	}
 
 	/** Record this device's last sync time in local storage. */
@@ -171,8 +161,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 
 	async saveSettings() {
 		const { records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog, ...config } = this.settings;
-		await this.saveData(config);
+		// State first: if we stop between the two writes, the records are saved and data.json still holds a stale copy that the next load ignores.
 		await this.syncStateStore.save({ records, ignoredRemoteIds, pendingSubtaskDecisions, syncLog });
+		await this.saveData(config);
 		this.savedJson = JSON.stringify(this.settings);
 	}
 
