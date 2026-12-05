@@ -46,6 +46,12 @@ export interface TaskNotesFallback {
 export interface PluginSettings {
 	autoSync: boolean;
 	syncIntervalMinutes: number;
+	/** The least time between two Google requests, in milliseconds. 0 means no pause. */
+	requestPauseMs: number;
+	/** How many mapped lists one sync checks, in turn. 0 means all of them. */
+	listsPerSync: number;
+	/** Where the next sync starts in the rotation of lists. Saved in sync-state.json. */
+	listCursor: number;
 	syncOnStartup: boolean;
 	/** Sync shortly after a task note is created, edited, renamed or deleted. */
 	syncOnChange: boolean;
@@ -118,6 +124,9 @@ export interface PluginSettings {
 export const DEFAULT_SETTINGS: PluginSettings = {
 	autoSync: true,
 	syncIntervalMinutes: 5,
+	requestPauseMs: 0,
+	listsPerSync: 0,
+	listCursor: 0,
 	syncOnStartup: true,
 	syncOnChange: true,
 	showStatusBar: true,

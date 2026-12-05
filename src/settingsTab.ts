@@ -264,6 +264,32 @@ export class SettingsTab extends PluginSettingTab {
 				});
 			});
 		new Setting(el)
+			.setName(tr("sync.pause.name"))
+			.setDesc(tr("sync.pause.desc"))
+			.addText((t) => {
+				t.inputEl.type = "number";
+				t.inputEl.min = "0";
+				t.setValue(String(this.s.requestPauseMs)).onChange(async (v) => {
+					const n = Math.floor(Number(v));
+					if (!Number.isFinite(n) || n < 0) return;
+					this.s.requestPauseMs = n;
+					await this.save();
+				});
+			});
+		new Setting(el)
+			.setName(tr("sync.listsPerSync.name"))
+			.setDesc(tr("sync.listsPerSync.desc"))
+			.addText((t) => {
+				t.inputEl.type = "number";
+				t.inputEl.min = "0";
+				t.setValue(String(this.s.listsPerSync)).onChange(async (v) => {
+					const n = Math.floor(Number(v));
+					if (!Number.isFinite(n) || n < 0) return;
+					this.s.listsPerSync = n;
+					await this.save();
+				});
+			});
+		new Setting(el)
 			.setName(tr("sync.onChange.name"))
 			.setDesc(tr("sync.onChange.desc"))
 			.addToggle((t) =>

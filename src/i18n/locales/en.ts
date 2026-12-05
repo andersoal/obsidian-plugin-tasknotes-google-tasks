@@ -291,4 +291,8 @@ export const en = {
 	"language.system": "Same as Obsidian",
 	"lists.sub.yours": "Your lists",
 	"lists.sub.create": "Create lists",
+	"sync.pause.name": "Pause between Google requests (milliseconds)",
+	"sync.pause.desc": "0 means no pause (Google's default). A pause spreads the requests of a large sync over more time. When Google answers that you sent too many requests, the plugin waits and tries again, whatever you set here.",
+	"sync.listsPerSync.name": "Lists to check in each sync",
+	"sync.listsPerSync.desc": "0 means all lists (Google's default). A number such as 2 makes each sync check only that many lists, in turn, so a large account is read in parts. A task in a list that this sync skips waits for that list's turn. Notes are still created and moved to any mapped list.",
 } as const;
