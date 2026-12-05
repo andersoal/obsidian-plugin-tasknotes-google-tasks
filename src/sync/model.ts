@@ -160,15 +160,17 @@ export interface SyncLogEntry {
 	time: number;
 	events: string[];
 	errors: string[];
+	/** How long the phases took, for a bug report. Only on runs that are logged. */
+	timing?: string;
 }
 
 export const SYNC_LOG_LIMIT = 50;
 
 /** Adds a run that changed something or had errors. A no-op run, or the same errors again, adds nothing, so it writes nothing. */
-export function appendToLog(log: SyncLogEntry[], run: { events: string[]; errors: string[] }, time: number): SyncLogEntry[] {
+export function appendToLog(log: SyncLogEntry[], run: { events: string[]; errors: string[]; timing?: string }, time: number): SyncLogEntry[] {
 	if (!run.events.length && !run.errors.length) return log;
 	if (!run.events.length && JSON.stringify(run.errors) === JSON.stringify(log[0]?.errors)) return log;
-	return [{ time, events: run.events, errors: run.errors }, ...log].slice(0, SYNC_LOG_LIMIT);
+	return [{ time, events: run.events, errors: run.errors, ...(run.timing ? { timing: run.timing } : {}) }, ...log].slice(0, SYNC_LOG_LIMIT);
 }
 
 // ---- Status <-> Google -----------------------------------------------------
