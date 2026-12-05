@@ -1,5 +1,5 @@
 import { normalizePath, Vault } from "obsidian";
-import type { PendingSubtaskDecision, SyncRecord } from "./sync/model";
+import type { PendingSubtaskDecision, SyncLogEntry, SyncRecord } from "./sync/model";
 
 /** Internal sync bookkeeping: what's linked, and what's been deliberately unlinked. */
 export interface SyncState {
@@ -9,9 +9,11 @@ export interface SyncState {
 	ignoredRemoteIds: string[];
 	/** "Ask" questions about a parent's subtasks, keyed by the parent's Google task ID. */
 	pendingSubtaskDecisions: Record<string, PendingSubtaskDecision>;
+	/** Most recent first; only syncs that changed something or failed somewhere. */
+	syncLog: SyncLogEntry[];
 }
 
-export const DEFAULT_SYNC_STATE: SyncState = { records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {} };
+export const DEFAULT_SYNC_STATE: SyncState = { records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {}, syncLog: [] };
 
 const FILE_NAME = "sync-state.json";
 
@@ -32,7 +34,7 @@ export class SyncStateStore {
 		try {
 			return { ...DEFAULT_SYNC_STATE, ...JSON.parse(await this.adapter.read(this.path)) };
 		} catch {
-			return { records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {} };
+			return { records: {}, ignoredRemoteIds: [], pendingSubtaskDecisions: {}, syncLog: [] };
 		}
 	}
 
