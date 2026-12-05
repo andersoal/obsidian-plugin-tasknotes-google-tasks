@@ -540,7 +540,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	applyLocale() {
 		const tn = (this.app as unknown as { plugins?: { plugins?: Record<string, any> } }).plugins?.plugins?.tasknotes;
 		const taskNotes: string | undefined = tn?.i18n?.getCurrentLocale?.() ?? tn?.settings?.uiLanguage;
-		// "System default" means the Obsidian language, as in TaskNotes. The browser languages are only a fallback.
+		// "Same as Obsidian" (the "system" choice, called System default in TaskNotes) is the Obsidian language. The browser languages are only a fallback.
 		let obsidian = "";
 		try { obsidian = getLanguage(); } catch { /* an Obsidian older than 1.8 has no getLanguage */ }
 		setLocale(resolveLocale(this.settings.uiLanguage, taskNotes, obsidian ? [obsidian] : [...(navigator.languages ?? []), navigator.language], AVAILABLE_LOCALES));

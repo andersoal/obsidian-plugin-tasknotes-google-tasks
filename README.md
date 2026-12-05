@@ -221,7 +221,7 @@ With **Ask me**, the completion or deletion waits, and a window asks once. Reope
 The plugin follows the TaskNotes design for languages. **Interface language** is the first setting. It has three kinds of choice:
 
 - **Same as TaskNotes** (default): the plugin uses the language you chose in TaskNotes. If TaskNotes is not installed, it uses the Obsidian language.
-- **System default**: the plugin uses the Obsidian language (**Settings → General → Language**), as TaskNotes does. It does not use the language of your operating system.
+- **Same as Obsidian**: the plugin uses the language of Obsidian itself (**Settings → General → Language**). TaskNotes calls this choice System default. It does not use the language of your operating system.
 - A language by its own name, for example **Português (Brasil)**.
 
 The plugin ships English and Portuguese. A language that it does not ship shows English. The text on the settings screen, the status bar, the menu and the notices changes at once. Command names change after you reload the plugin.
