@@ -64,12 +64,9 @@ export class FileSecretsStore implements SecretsStore {
 
 /**
  * Keeps the sign-in in Obsidian's Keychain (Settings → Keychain, since 1.11.4), encrypted at rest by the OS.
- * Two entries, named in settings. The user picks the client secret entry, as in BRAT. The plugin writes the
- * tokens entry. Another tokens name keeps a second sign-in, for example a second Google account.
- * The client ID is public, so it is not here: the plugin keeps it in settings and fills it in after load().
- * Obsidian documents only the user-created flow (SecretComponent). Writing the tokens entry with setSecret is a
- * public API but is not in that guide. The tokens change on every refresh, so a picker cannot hold them.
- * Keychain entries belong to one vault on one device: they do NOT follow the vault through Obsidian Sync.
+ * Three entries, named in settings. The user picks the client ID and secret entries, as in BRAT. The plugin
+ * writes the tokens entry. Another tokens name keeps a second sign-in, for example a second Google account.
+ * Keychain entries are per-device: they do NOT follow the vault through Obsidian Sync.
  */
 export class OsSecretsStore implements SecretsStore {
 	readonly usesFile = false;
@@ -84,26 +81,27 @@ export class OsSecretsStore implements SecretsStore {
 		const n = this.names();
 		let tokens: Secrets["tokens"] = null;
 		if (this.tokensHere) try { tokens = JSON.parse(this.read(n.tokens)) ?? null; } catch { /* no tokens yet */ }
-		return { clientId: "", clientSecret: this.read(n.clientSecret), tokens };
+		return { clientId: this.read(n.clientId), clientSecret: this.read(n.clientSecret), tokens };
 	}
 
 	async save(secrets: Secrets): Promise<void> {
 		const n = this.names();
-		// An empty secret never overwrites an entry the user chose.
+		// An empty client ID or secret never overwrites an entry the user chose.
+		if (n.clientId && secrets.clientId) this.app.secretStorage.setSecret(n.clientId, secrets.clientId);
 		if (n.clientSecret && secrets.clientSecret) this.app.secretStorage.setSecret(n.clientSecret, secrets.clientSecret);
 		if (this.tokensHere && n.tokens) this.app.secretStorage.setSecret(n.tokens, secrets.tokens ? JSON.stringify(secrets.tokens) : "");
 	}
 
 	async clear(): Promise<void> {
 		// SecretStorage has no delete, so an empty value is as close as the API allows. Only the tokens entry
-		// belongs to this plugin. The client secret entry may be shared with others, so it stays.
+		// belongs to this plugin. The client entries may be shared with others, so they stay.
 		const { tokens } = this.names();
 		if (this.tokensHere && tokens) this.app.secretStorage.setSecret(tokens, "");
 	}
 }
 
 /**
- * Client secret in the Keychain, tokens in secrets.json. The vault carries the tokens to other
+ * Client ID and secret in the Keychain, tokens in secrets.json. The vault carries the tokens to other
  * devices, which then sign in without the desktop browser flow. The file holds the tokens only.
  */
 export class HybridSecretsStore implements SecretsStore {
@@ -120,7 +118,7 @@ export class HybridSecretsStore implements SecretsStore {
 	}
 
 	async clear(): Promise<void> {
-		await this.keychain.clear(); // the client secret entry stays, see OsSecretsStore.clear
+		await this.keychain.clear(); // the client entries stay, see OsSecretsStore.clear
 		await this.file.clear();
 	}
 }

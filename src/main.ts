@@ -135,11 +135,6 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 		this.secretsStore = this.makeSecretsStore(this.settings.secretsBackend);
 		const { secrets, migrated: migratingSecrets } = mergeLegacySecrets(await this.secretsStore.load(), legacy);
 		this.secrets = secrets;
-		if (this.settings.secretsBackend === "os") {
-			// The Keychain does not hold the client ID. Settings do.
-			if (this.settings.oauthClientId) this.secrets.clientId = this.settings.oauthClientId;
-			else this.settings.oauthClientId = this.secrets.clientId;
-		}
 		if (migratingSecrets) await this.saveSecrets();
 		if (migratingState || migratingSecrets) await this.saveSettings(); // rewrites data.json without the migrated fields
 		const stored = Number(this.loadLocal(LAST_SYNC_KEY));
@@ -178,10 +173,6 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 
 	async saveSecrets() {
 		await this.secretsStore.save(this.secrets);
-		if (this.settings.secretsBackend === "os" && this.settings.oauthClientId !== this.secrets.clientId) {
-			this.settings.oauthClientId = this.secrets.clientId;
-			await this.saveSettingsIfChanged();
-		}
 	}
 
 	private pluginDir(): string {
@@ -206,8 +197,8 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			const read = (id: string) => this.app.secretStorage.getSecret(id);
 			const n = this.settings.keychainNames;
 			const t = this.secrets.tokens ? JSON.stringify(this.secrets.tokens) : "";
-			this.settings.oauthClientId = this.secrets.clientId;
 			this.settings.keychainNames = {
+				clientId: freeSecretId(n.clientId, this.secrets.clientId, read),
 				clientSecret: freeSecretId(n.clientSecret, this.secrets.clientSecret, read),
 				tokens: freeSecretId(n.tokens, t, read),
 			};
@@ -241,9 +232,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	/** Use another Keychain entry for the client ID, client secret or tokens, then read the sign-in from the keychain again. */
 	async setKeychainName(key: keyof KeychainNames, id: string) {
 		this.settings.keychainNames = { ...this.settings.keychainNames, [key]: id };
-		const clientId = this.secrets.clientId; // the Keychain does not hold it
 		this.secrets = await this.secretsStore.load();
-		this.secrets.clientId = clientId;
 		this.signInEnded = false;
 		this.updateStatusBar();
 		await this.saveSettings();
