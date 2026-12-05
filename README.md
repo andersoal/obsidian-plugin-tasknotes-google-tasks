@@ -89,7 +89,7 @@ Rules:
 
 `completedDate` is set from Google's completion time when a task is completed, and cleared when it's reopened.
 
-Priority, projects, tags, time tracking, recurrence and reminders stay in Obsidian and aren't sent to Google. Google subtasks are imported as ordinary tasks. Google tasks with no title are never imported.
+Priority, projects, tags, time tracking, recurrence and reminders stay in Obsidian and aren't sent to Google, except that projects links can set a task's parent (see [Subtasks](#subtasks)). Google tasks with no title are never imported.
 
 New task notes are named using TaskNotes' filename settings, including a custom filename template if one is configured.
 
@@ -122,7 +122,7 @@ Besides the frontmatter, the plugin keeps its own record of every linked pair (s
 For each linked pair, the plugin remembers what both sides looked like after the last sync:
 
 - If only one side changed, that side's version is copied to the other side.
-- If both sides changed, the most recently modified side wins.
+- If both sides changed, the most recently modified side wins by default. **When both sides changed** can instead make Obsidian, or Google, always win.
 
 ### Moving tasks between lists
 
@@ -136,6 +136,22 @@ For each linked pair, the plugin remembers what both sides looked like after the
 With **Propagate deletions** on (the default), deleting a synced task on one side deletes it on the other. Deleted notes go to Obsidian's trash, so you can recover them. With it off, the pair is just unlinked.
 
 As a safety net, a sync refuses to delete more than half of your linked tasks at once (above 5). This protects you if the vault wasn't fully indexed, or if a list was emptied by accident.
+
+### Subtasks
+
+TaskNotes shows a task as a subtask when its `projects` property links to the parent task's note. **Subtask links** mirrors that with Google's subtasks:
+
+- **Google → Obsidian** (default): a Google subtask's note gets a link to its parent's note. Links are only added, never removed, and nothing is sent to Google.
+- **Both ways**: also, the first `projects` link to a synced task in the same list makes that task the parent in Google, and removing the link moves the task to the top level. A nesting change in Google updates the links. The first time a task is seen, Google's existing nesting is adopted, never overwritten. If the parent changed on both sides, **When both sides changed** decides, with Google winning under "most recently modified" (Google doesn't record when a task was moved). Google allows only one level and keeps a parent and its subtasks in one list, so a link to a subtask, to a task in another list, or from a task that has its own subtasks stays Obsidian-only. A task is never nested under a completed parent.
+- **Off**: no links either way.
+
+In Google Tasks, what happens to a parent also happens to its subtasks: completing a parent completes its subtasks (and Google won't reopen a subtask while its parent stays completed), deleting a parent deletes its subtasks, and moving a parent to another list moves its subtasks too. The **Subtasks** settings choose what the plugin does when you complete, delete or move a parent from Obsidian. Each defaults to Google's behaviour, marked "(Google's default)":
+
+- **Completing a parent that has open subtasks**: complete them too, move them to the top level first, keep the parent open in Google until they're done, or ask.
+- **Deleting a parent that has subtasks**: delete them too (their notes then go to the trash), move them to the top level first, or ask.
+- **Moving a parent to another list**: its subtasks move with it (their notes get the new context), or they move to the top level and stay.
+
+With **Ask me**, the completion or deletion waits, and a window asks once. Reopen any you dismissed with the **Pending subtask decisions** command. Your answer applies at the next sync. Completing or deleting a parent in Google itself is Google's own action, so the plugin just mirrors the result.
 
 ### Other options
 

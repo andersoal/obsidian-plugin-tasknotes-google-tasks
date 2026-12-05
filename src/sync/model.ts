@@ -27,6 +27,12 @@ export interface SyncRecord {
 	path: string;
 	/** Fingerprint of the fields as they were after the last sync. */
 	fingerprint: string;
+	/**
+	 * Google parent task ID after the last sync, or null for top level; only
+	 * tracked with subtask links "Both ways". Kept out of the fingerprint, so a
+	 * parent change never counts as an edit to the task's fields.
+	 */
+	parent?: string | null;
 }
 
 export type Side = "local" | "remote";
@@ -66,14 +72,17 @@ export function normaliseNotes(notes: string): string {
  *
  * - neither side changed since last sync → nothing
  * - only one side changed → copy that side over the other
- * - both changed → the side with the newer modification time wins
+ * - both changed → decided by `policy`: the newer modification time, or always one side
  */
+export type ConflictPolicy = "newest" | "obsidian" | "google";
+
 export function resolve(
 	local: SyncFields,
 	remote: SyncFields,
 	lastFingerprint: string | undefined,
 	localModified: number,
 	remoteModified: number,
+	policy: ConflictPolicy = "newest",
 ): Resolution {
 	const lf = fingerprint(local);
 	const rf = fingerprint(remote);
@@ -82,7 +91,62 @@ export function resolve(
 	const remoteChanged = rf !== lastFingerprint;
 	if (localChanged && !remoteChanged) return { kind: "push" };
 	if (remoteChanged && !localChanged) return { kind: "pull" };
+	if (policy === "obsidian") return { kind: "push" };
+	if (policy === "google") return { kind: "pull" };
 	return localModified >= remoteModified ? { kind: "push" } : { kind: "pull" };
+}
+
+// ---- Subtasks --------------------------------------------------------------
+
+/**
+ * What happens to a parent's subtasks when the parent is completed or deleted
+ * from Obsidian. "google" is what Google itself does: it completes or deletes
+ * them too. "unnest" moves them to the top level first, "hold" keeps the
+ * parent's change off Google until its subtasks are done, and "ask" holds the
+ * change until the user picks one of the others.
+ */
+export type ParentAction = "google" | "unnest" | "hold" | "ask";
+export type DecidedParentAction = Exclude<ParentAction, "ask">;
+
+export interface PendingSubtaskDecision {
+	kind: "complete" | "delete";
+	title: string;
+	/** The user's pick; applied at the next sync. */
+	answer?: DecidedParentAction;
+	/** The "Ask" window was already shown once for this one. */
+	asked?: boolean;
+}
+
+/** Direct subtasks of `parentId` that Google still has; `openOnly` skips completed ones. */
+export function subtasksOf(
+	tasks: Iterable<{ id: string; parent?: string; status: string; deleted?: boolean }>,
+	parentId: string,
+	openOnly: boolean,
+): string[] {
+	const out: string[] = [];
+	for (const t of tasks) {
+		if (t.parent === parentId && !t.deleted && !(openOnly && t.status === "completed")) out.push(t.id);
+	}
+	return out;
+}
+
+/**
+ * The action for one parent: the user's answer to an earlier "Ask" if there is
+ * one, otherwise the setting. "ask" records a pending decision in `pending` and
+ * returns "hold" until it's answered.
+ */
+export function parentAction(
+	setting: ParentAction,
+	pending: Record<string, PendingSubtaskDecision>,
+	id: string,
+	kind: PendingSubtaskDecision["kind"],
+	title: string,
+): DecidedParentAction {
+	const p = pending[id];
+	if (p?.kind === kind && p.answer) return p.answer;
+	if (setting !== "ask") return setting;
+	if (p?.kind !== kind) pending[id] = { kind, title };
+	return "hold";
 }
 
 // ---- Status <-> Google -----------------------------------------------------
@@ -242,6 +306,57 @@ export function moveContext(existing: string[], previous: string | null, next: s
 	}
 	if (!replaced && !hasNext) out.unshift(next);
 	return out;
+}
+
+// ---- Parent/subtask links ---------------------------------------------------
+
+/** Wikilink to the note at this vault path, by basename (Obsidian resolves links by name). */
+export function wikilinkTo(path: string): string {
+	const base = path.split("/").pop() ?? path;
+	return `[[${base.replace(/\.md$/, "")}]]`;
+}
+
+/** `existing` with `link` appended if it's new; unchanged if `link` is null or already present. */
+export function withParentLink(existing: string[], link: string | null): string[] {
+	if (!link || existing.includes(link)) return existing;
+	return [...existing, link];
+}
+
+/** Off, Google → Obsidian only (add a projects link for a Google parent), or both ways. */
+export type SubtaskLinkMode = "off" | "fromGoogle" | "both";
+
+/** The link target of a `[[wikilink]]` entry (no alias or heading), or null for anything else. */
+export function linkpathOf(entry: string): string | null {
+	const m = /^\s*\[\[([^\]|#]+)/.exec(entry);
+	return m ? m[1].trim() : null;
+}
+
+/**
+ * The Google parent a task's note asks for. `candidates` are the Google IDs of
+ * synced tasks its projects links point to that can be its parent, in order.
+ * The current parent is kept while it's still linked; otherwise the first.
+ */
+export function wantedParent(candidates: string[], current: string | null): string | null {
+	if (current && candidates.includes(current)) return current;
+	return candidates[0] ?? null;
+}
+
+/**
+ * The parent to set in Google (null = top level), or undefined to leave
+ * Google's alone. `last` undefined means it was never tracked: Google's
+ * nesting is adopted, never overwritten. When both sides changed, Google wins
+ * unless the policy says Obsidian: a move doesn't update a task's modified
+ * time, so "newest" can't tell which change came later.
+ */
+export function parentChange(
+	wanted: string | null,
+	remote: string | null,
+	last: string | null | undefined,
+	policy: ConflictPolicy,
+): string | null | undefined {
+	if (last === undefined || wanted === remote || wanted === last) return undefined;
+	if (remote !== last && policy !== "obsidian") return undefined;
+	return wanted;
 }
 
 // ---- Filenames -------------------------------------------------------------

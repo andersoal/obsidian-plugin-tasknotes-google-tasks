@@ -1,6 +1,6 @@
 import { App, normalizePath, TFile, TFolder } from "obsidian";
 import type { TaskNotesConfig } from "./config";
-import { DateProperty, moveContext, normaliseContext, normaliseDue, sanitiseFilename, SyncFields, taskFilename } from "../sync/model";
+import { DateProperty, linkpathOf, moveContext, normaliseContext, normaliseDue, sanitiseFilename, SyncFields, taskFilename, withParentLink } from "../sync/model";
 
 /** A task note as seen by the sync engine. */
 export interface LocalTask {
@@ -12,6 +12,8 @@ export interface LocalTask {
 	notes: string;
 	/** All contexts on the note, normalised (no "@"). */
 	contexts: string[];
+	/** Raw entries of the projects property, in order (wikilinks to parent tasks or project notes). */
+	projects: string[];
 	googleTaskId: string | null;
 	listId: string | null;
 	/** Epoch ms of the last local modification. */
@@ -29,6 +31,8 @@ export interface LocalWrite extends SyncFields {
 	completedAt?: string | null;
 	dateTarget: { set: DateProperty | null; clear: DateProperty[] };
 	previousContext: string | null;
+	/** Wikilink to this task's Google parent task's note, if known, so TaskNotes sees it as a subtask via `projects`. */
+	parentLink?: string | null;
 }
 
 const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
@@ -98,6 +102,7 @@ export class TaskNoteRepository {
 			scheduled: normaliseDue(fm[f.scheduled]),
 			notes,
 			contexts: asStringArray(fm[f.contexts]).map(normaliseContext),
+			projects: asStringArray(fm[f.projects]),
 			googleTaskId: typeof fm[this.idProperty] === "string" ? (fm[this.idProperty] as string) : null,
 			listId: typeof fm[this.listIdProperty] === "string" ? (fm[this.listIdProperty] as string) : null,
 			modified: Math.max(file.stat.mtime, Number.isNaN(modifiedFm) ? 0 : modifiedFm),
@@ -181,6 +186,23 @@ export class TaskNoteRepository {
 		});
 	}
 
+	/** Mirror a parent change made in Google: drop links to the old parent's note, add one to the new parent's. */
+	async replaceParentLink(file: TFile, add: string | null, removeTarget: string | null): Promise<void> {
+		this.touched.add(file.path);
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			const f = this.cfg.fields;
+			let links = asStringArray(fm[f.projects]);
+			if (removeTarget) links = links.filter((l) => this.resolveLink(l, file.path) !== removeTarget);
+			fm[f.projects] = withParentLink(links, add);
+		});
+	}
+
+	/** Vault path a projects entry links to, if it's a wikilink that resolves. */
+	resolveLink(entry: string, sourcePath: string): string | null {
+		const lp = linkpathOf(entry);
+		return lp ? this.app.metadataCache.getFirstLinkpathDest(lp, sourcePath)?.path ?? null : null;
+	}
+
 	async trash(file: TFile): Promise<void> {
 		this.touched.add(file.path);
 		await this.app.fileManager.trashFile(file);
@@ -201,6 +223,7 @@ export class TaskNoteRepository {
 		}
 
 		fm[f.dateModified] = now;
+		if (w.parentLink) fm[f.projects] = withParentLink(asStringArray(fm[f.projects]), w.parentLink);
 		fm[this.idProperty] = w.googleTaskId;
 		fm[this.listIdProperty] = w.listId;
 	}

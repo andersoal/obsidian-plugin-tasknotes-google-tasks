@@ -1,5 +1,5 @@
 import type { TokenSet } from "./google/auth";
-import type { DateMapping, SyncRecord } from "./sync/model";
+import type { ConflictPolicy, DateMapping, ParentAction, PendingSubtaskDecision, SubtaskLinkMode, SyncRecord } from "./sync/model";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
 export interface ListMapping {
@@ -21,6 +21,7 @@ export interface TaskNotesFallback {
 	dueField: string;
 	scheduledField: string;
 	contextsField: string;
+	projectsField: string;
 	completedDateField: string;
 	dateModifiedField: string;
 	dateCreatedField: string;
@@ -62,14 +63,27 @@ export interface PluginSettings {
 	/** Which TaskNotes date maps to Google's date. */
 	dateMapping: DateMapping;
 	syncBody: boolean;
+	/** Mirror Google subtasks as projects links: off, Google → Obsidian (only adds links), or both ways (links also set the parent in Google). */
+	subtaskLinkMode: SubtaskLinkMode;
+	/** Which side wins when both changed since the last sync. */
+	conflictPolicy: ConflictPolicy;
 	propagateDeletions: boolean;
 	/** Link already-completed tasks that have never been synced (both directions). */
 	includeCompletedOnLink: boolean;
+
+	/** Completing a parent in Obsidian while it has open subtasks in Google. "google" = Google's own behaviour. */
+	parentCompleteAction: ParentAction;
+	/** Deleting a parent's note in Obsidian while it has subtasks in Google. */
+	parentDeleteAction: Exclude<ParentAction, "hold">;
+	/** Moving a parent to another list: its subtasks follow (Google), or move to the top level and stay. */
+	parentMoveAction: "google" | "unnest";
 
 	/** Keyed by Google task ID. */
 	records: Record<string, SyncRecord>;
 	/** Google task IDs the user unlinked; never re-imported. */
 	ignoredRemoteIds: string[];
+	/** Saved in sync-state.json. */
+	pendingSubtaskDecisions: Record<string, PendingSubtaskDecision>;
 }
 
 export const DEFAULT_SETTINGS: PluginSettings = {
@@ -95,6 +109,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 		dueField: "due",
 		scheduledField: "scheduled",
 		contextsField: "contexts",
+		projectsField: "projects",
 		completedDateField: "completedDate",
 		dateModifiedField: "dateModified",
 		dateCreatedField: "dateCreated",
@@ -112,9 +127,16 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 
 	dateMapping: "due-or-scheduled",
 	syncBody: true,
+	subtaskLinkMode: "fromGoogle",
+	conflictPolicy: "newest",
 	propagateDeletions: true,
 	includeCompletedOnLink: false,
 
+	parentCompleteAction: "google",
+	parentDeleteAction: "google",
+	parentMoveAction: "google",
+
 	records: {},
 	ignoredRemoteIds: [],
+	pendingSubtaskDecisions: {},
 };

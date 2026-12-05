@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS, PluginSettings } from "./settings";
 import { SettingsTab } from "./settingsTab";
 import { SyncEngine, SyncSummary } from "./sync/engine";
 import { SyncStateStore } from "./syncStateStore";
+import { SubtaskDecisionModal } from "./subtaskDecisionModal";
 import { resolveConfig } from "./tasknotes/config";
 import { TaskNoteRepository } from "./tasknotes/repository";
 import { errorMessage } from "./util";
@@ -54,6 +55,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			else new Notice("Google Tasks: only a desktop computer can be the one that syncs.");
 		} });
 		this.addCommand({ id: "sync-anywhere", name: "Sync automatically on every device", callback: () => void this.setSyncHost("") });
+		this.addCommand({ id: "pending-subtask-decisions", name: "Pending subtask decisions", callback: () => this.openSubtaskDecisions() });
 		this.addCommand({ id: "toggle-status-bar", name: "Toggle status bar sync time", callback: () => void this.setStatusBarVisible(!this.settings.showStatusBar) });
 
 		this.addSettingTab(new SettingsTab(this.app, this));
@@ -112,11 +114,13 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	async loadSettings() {
 		const data = (await this.loadData()) ?? {};
 		// Older versions kept lastSync, and sync state (records/ignoredRemoteIds), in data.json.
-		const { lastSync: legacyLastSync, records: legacyRecords, ignoredRemoteIds: legacyIgnored, ...rest } = data;
+		const { lastSync: legacyLastSync, records: legacyRecords, ignoredRemoteIds: legacyIgnored, linkSubtasksToParent: legacyLink, ...rest } = data;
+		// The earlier "Link subtasks to their parent" toggle: off carries over as "off", on as the default "fromGoogle".
+		if (legacyLink === false && rest.subtaskLinkMode === undefined) rest.subtaskLinkMode = "off";
 		let state = await this.syncStateStore.load();
 		const stateIsEmpty = Object.keys(state.records).length === 0 && state.ignoredRemoteIds.length === 0;
 		const migratingState = stateIsEmpty && (legacyRecords || legacyIgnored);
-		if (migratingState) state = { records: legacyRecords ?? {}, ignoredRemoteIds: legacyIgnored ?? [] };
+		if (migratingState) state = { records: legacyRecords ?? {}, ignoredRemoteIds: legacyIgnored ?? [], pendingSubtaskDecisions: {} };
 		this.settings = { ...DEFAULT_SETTINGS, ...rest, ...state, fallback: { ...DEFAULT_SETTINGS.fallback, ...(rest.fallback ?? {}) } };
 		this.savedJson = JSON.stringify(this.settings);
 		if (migratingState) await this.saveSettings(); // rewrites data.json without the now-migrated sync state
@@ -147,9 +151,9 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 	}
 
 	async saveSettings() {
-		const { records, ignoredRemoteIds, ...config } = this.settings;
+		const { records, ignoredRemoteIds, pendingSubtaskDecisions, ...config } = this.settings;
 		await this.saveData(config);
-		await this.syncStateStore.save({ records, ignoredRemoteIds });
+		await this.syncStateStore.save({ records, ignoredRemoteIds, pendingSubtaskDecisions });
 		this.savedJson = JSON.stringify(this.settings);
 	}
 
@@ -266,6 +270,7 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 			const s = await engine.run();
 			this.setLastSync(Date.now());
 			await this.saveSettingsIfChanged();
+			await this.askNewSubtaskDecisions();
 			const changed = s.pushed + s.pulled + s.createdLocal + s.createdRemote + s.deletedLocal + s.deletedRemote;
 			if (s.errors.length) {
 				new Notice(`Google Tasks sync finished with ${s.errors.length} error(s). See the developer console.`, 10_000);
@@ -291,6 +296,28 @@ export default class TaskNotesGoogleTasksPlugin extends Plugin {
 				this.scheduleChangeSync();
 			}
 		}
+	}
+
+	/** Show the "Ask" window once for questions the last sync raised. */
+	private async askNewSubtaskDecisions() {
+		const fresh = Object.values(this.settings.pendingSubtaskDecisions).filter((p) => !p.answer && !p.asked);
+		if (!fresh.length) return;
+		for (const p of fresh) p.asked = true;
+		await this.saveSettings();
+		this.openSubtaskDecisions();
+	}
+
+	openSubtaskDecisions() {
+		const pending = this.settings.pendingSubtaskDecisions;
+		const open = Object.keys(pending).filter((id) => !pending[id].answer);
+		if (!open.length) {
+			new Notice("Google Tasks: no pending subtask decisions.");
+			return;
+		}
+		new SubtaskDecisionModal(this.app, open.map((id) => ({ id, ...pending[id] })), async (id, answer) => {
+			if (pending[id]) pending[id].answer = answer;
+			await this.saveSettings();
+		}, () => void this.sync(true)).open();
 	}
 
 	async setStatusBarVisible(visible: boolean) {
