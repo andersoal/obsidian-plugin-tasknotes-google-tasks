@@ -1,5 +1,5 @@
-import type { TokenSet } from "./google/auth";
 import type { ConflictPolicy, DateMapping, ParentAction, PendingSubtaskDecision, SubtaskLinkMode, SyncLogEntry, SyncRecord } from "./sync/model";
+import type { SecretsBackend } from "./secretsStore";
 
 /** One Google Tasks list as known to the plugin, and the context it maps to. */
 export interface ListMapping {
@@ -36,10 +36,6 @@ export interface TaskNotesFallback {
 }
 
 export interface PluginSettings {
-	clientId: string;
-	clientSecret: string;
-	tokens: TokenSet | null;
-
 	autoSync: boolean;
 	syncIntervalMinutes: number;
 	syncOnStartup: boolean;
@@ -49,6 +45,9 @@ export interface PluginSettings {
 	showStatusBar: boolean;
 	/** Hostname of the only computer that syncs automatically; "" means every device. */
 	syncHost: string;
+
+	/** Where OAuth credentials and tokens are kept. See secretsStore.ts. */
+	secretsBackend: SecretsBackend;
 
 	listMappings: ListMapping[];
 
@@ -99,16 +98,14 @@ export interface PluginSettings {
 }
 
 export const DEFAULT_SETTINGS: PluginSettings = {
-	clientId: "",
-	clientSecret: "",
-	tokens: null,
-
 	autoSync: true,
 	syncIntervalMinutes: 5,
 	syncOnStartup: true,
 	syncOnChange: true,
 	showStatusBar: true,
 	syncHost: "",
+
+	secretsBackend: "file",
 
 	listMappings: [],
 

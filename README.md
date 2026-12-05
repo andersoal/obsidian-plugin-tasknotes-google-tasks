@@ -49,7 +49,12 @@ Google requires every app that reads your tasks to have its own OAuth client. Yo
    - Copy the **Client ID** and **Client secret**.
 5. In Obsidian, go to **Settings → TaskNotes Google Tasks Sync**, paste both values, and click **Sign in**. A browser tab opens. Approve access, and you'll see "Signed in" there and in Obsidian.
 
-The secret of a "Desktop app" client isn't truly confidential (Google says so itself). It's stored in the plugin's `data.json` in your vault. Your access and refresh tokens are stored there too, so treat that file like a password.
+The secret of a "Desktop app" client isn't truly confidential (Google says so itself). It, and your access and refresh tokens, are kept out of the rest of the plugin's settings, in one of two places you choose under **Secrets storage** in settings:
+
+- **secrets.json** (default) — a plain file next to `data.json`, inside `.obsidian/plugins/tasknotes-google-tasks/`. Obsidian Sync, git or any file-based backup moves it like any other vault file, so sign-in follows you to another device. It sits unencrypted on disk, so treat it like a password: if your vault is a git repo, add `.obsidian/plugins/tasknotes-google-tasks/secrets.json` to `.gitignore`.
+- **OS Secret Storage** (Obsidian's own Settings → Keychain, 1.11.4+) — encrypted at rest by your operating system, but per-device: it will *not* follow you to another computer or mobile through Obsidian Sync, so you'd sign in again there. Choose this only if you don't sync this vault to another device.
+
+Switching between the two in settings moves whatever is already saved.
 
 ## Mapping lists to contexts
 
