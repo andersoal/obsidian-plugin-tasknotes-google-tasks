@@ -138,8 +138,14 @@ test("extractSection returns only the first matching section's content", () => {
 test("replaceSection rewrites only the named section, leaving the rest untouched", () => {
 	const body = "## Task Description\nOld\n\n## Daybook\nPrivate stuff";
 	assert.equal(replaceSection(body, "Task Description", "New"), "## Task Description\nNew\n## Daybook\nPrivate stuff");
-	assert.equal(replaceSection("Some local notes", "Task Description", "New"),
-		"Some local notes\n\n## Task Description\nNew", "adds the heading when it's missing");
+	const inserted = replaceSection("Some local notes", "Task Description", "New");
+	assert.equal(inserted, "## Task Description\nNew\n\n------\n\nSome local notes",
+		"prepends the heading separated by ------ when it's missing");
+	assert.equal(extractSection(inserted, "Task Description"), "New",
+		"extractSection stops at ------ so existing notes stay local-only");
+	assert.equal(replaceSection(inserted, "Task Description", "Updated"),
+		"## Task Description\nUpdated\n------\n\nSome local notes",
+		"subsequent updates preserve ------ and the local notes below it");
 	assert.equal(replaceSection("", "Task Description", "New"), "## Task Description\nNew", "empty note: just the section");
 });
 

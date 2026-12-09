@@ -238,9 +238,10 @@ function findHeading(lines: string[], title: string): { line: number; level: num
 	return null;
 }
 
-/** End line (exclusive) of a section: the next heading of the same or shallower level, or the end of `lines`. */
+/** End line (exclusive) of a section: the next heading of the same or shallower level, a `------` divider, or the end of `lines`. */
 function sectionEnd(lines: string[], headingLine: number, level: number): number {
 	for (let i = headingLine + 1; i < lines.length; i++) {
+		if (lines[i].trim() === "------") return i;
 		const m = /^(#{1,6})\s+/.exec(lines[i]);
 		if (m && m[1].length <= level) return i;
 	}
@@ -261,8 +262,9 @@ export function extractSection(body: string, heading: string): string {
 }
 
 /**
- * `body` with the first section headed `heading` replaced by `content` (the
- * heading is added, as a level-2 heading, if the note doesn't have it yet).
+ * `body` with the first section headed `heading` replaced by `content` (if the
+ * note doesn't have it yet, the section is inserted at the start as a level-2
+ * heading, separated from any existing body by `------`).
  * Everything else in `body` is left exactly as it was.
  */
 export function replaceSection(body: string, heading: string, content: string): string {
@@ -271,7 +273,7 @@ export function replaceSection(body: string, heading: string, content: string): 
 	const h = findHeading(lines, heading);
 	if (!h) {
 		const block = [`## ${heading.trim()}`, ...(content ? [content] : [])];
-		return (body.trim() ? [body.trim(), "", ...block] : block).join("\n").trim();
+		return (body.trim() ? [...block, "", "------", "", body.trim()] : block).join("\n").trim();
 	}
 	const end = sectionEnd(lines, h.line, h.level);
 	return [...lines.slice(0, h.line + 1), ...(content ? [content] : []), ...lines.slice(end)].join("\n").trim();
